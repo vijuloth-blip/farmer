@@ -19,6 +19,7 @@
     ADMIN: "Admin",
   });
   const host = window.location.origin;
+  const apiOrigin = "https://farmer-api-90h0.onrender.com";
   const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   let api;
   let session = null;
@@ -36,7 +37,7 @@
     const url = new URL(configured, location.origin);
     if (
       url.pathname !== "/api/v1/" || url.search || url.hash || url.username || url.password ||
-      (url.origin !== location.origin && url.origin !== host)
+      (url.origin !== host && url.origin !== apiOrigin)
     ) {
       throw new Error("Smart Krishi server is not configured.");
     }
