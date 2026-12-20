@@ -103,10 +103,10 @@
     item.append(...children);
     return item;
   }
-  function chart(rows, label, value, color = "") {
+  function chart(rows, label, value, color = "", maximum = null) {
     if (!rows.length) return empty("Chart will populate when records are available.");
     const root = node("div", null, "admin-chart");
-    const max = Math.max(1, ...rows.map(value));
+    const max = maximum || Math.max(1, ...rows.map(value));
     for (const row of rows) {
       const entry = node("div", null, "admin-chart-row");
       const heading = node("div", null, "admin-chart-caption");
@@ -189,7 +189,7 @@
       const charts = node("div", null, "admin-two-columns");
       charts.append(
         card("Farmer issues by category", chart(list(d.issues), r=>r.category || "Uncategorized", r=>amount(r.total))),
-        card("District performance & acreage", chart(list(d.districtPerformance), r=>(r.district||"Unspecified")+" · "+(r.farmers?Math.round(100*r.verified/r.farmers):0)+"% verified", r=>r.farmers?Math.round(100*r.verified/r.farmers):0), table(["District","Farmers","KYC verified","Acres"],list(d.districtPerformance), r=>[r.district,r.farmers,r.verified,r.acreage],null,"No district performance records."))
+        card("District performance & acreage", chart(list(d.districtPerformance), r=>(r.district||"Unspecified")+" · "+(r.farmers?Math.round(100*r.verified/r.farmers):0)+"% verified", r=>r.farmers?Math.round(100*r.verified/r.farmers):0,"",100), table(["District","Farmers","KYC verified","Acres"],list(d.districtPerformance), r=>[r.district,r.farmers,r.verified,r.acreage],null,"No district performance records."))
       );
       const statusOptions = [["","All statuses"], ...[...new Set(requests.map(x=>x.status).filter(Boolean))].sort().map(x=>[x,x.replaceAll("_"," ")])];
       root.append(charts, card("Recent district requests",

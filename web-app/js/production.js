@@ -199,11 +199,15 @@
     const counts=listOf(portalData.roleCounts),total=counts.reduce((n,x)=>n+Number(x.total||0),0),count=r=>Number(counts.find(x=>x.role===r)?.total||0),s=elNode("div",null,"portal-stat-grid");s.append(stat("Registered Accounts",total,"Current server records"),stat("Farmers",count("FARMER")),stat("Employees",counts.filter(x=>!["FARMER","ADMIN","SUPER_ADMIN","DISTRICT_ADMIN"].includes(x.role)).reduce((n,x)=>n+Number(x.total||0),0)),stat("Open Requests",portalData.pendingRequests||0));c.append(s,cardSection("Recent Platform Activity",[gridTable(["Person","Action","Details","Time"],listOf(portalData.activity).slice(0,12),x=>[x.user_name,x.action_type,x.description,date(x.created_at)],"No activity records are available.")]),cardSection("Farmer Request Queue",[gridTable(["Farmer","District","Request","Priority","Status"],listOf(portalData.requests).slice(0,8),x=>[x.farmer_name,x.farmer_district,x.title,x.priority,x.status])]));}
   async function renderPage(page){if(!session)return;const sequence=++pageRenderSequence;activePage=page;const admin=roleMenuKey(session.role)==="ADMIN";el("portal-title").textContent=page==="overview"&&admin?"District Command Dashboard":pageInfo[page]?.[0]||"Portal";el("portal-page-subtitle").textContent=pageInfo[page]?.[1]||"";el("portal-status").textContent="";el("portal-nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));const c=el("portal-content");c.replaceChildren();
     if(page!=="security"){unmountAdminSecurity?.();unmountAdminSecurity=null;}
-    const portalRequest=(path,options)=>request(path,{...options,token:session?.token});
     const stillActive=()=>sequence===pageRenderSequence&&!!session;
+    const connectionState=(connected)=>{ if(!stillActive())return; const badge=el("portal-data-badge"); badge.classList.toggle("portal-offline",!connected);el("portal-data-label").textContent=connected?"CONNECTED SERVER DATA":"SERVER DATA UNAVAILABLE"; };
+    const portalRequest=async(path,options)=>{
+      try { const result=await request(path,{...options,token:session?.token});connectionState(result.ok);return result; }
+      catch(error){connectionState(false);throw error;}
+    };
     if(admin&&page==="overview"){
-      if(!portalDataLoaded){c.append(empty("Loading dashboard","Fetching live account and district records."));return;}
-      try { const latest=await portalRequest("admin/overview"); if(!stillActive())return; if(!latest.ok)throw new Error(); portalData=latest.body.data; void window.SmartKrishiAdminPages.dashboard(c,portalRequest,renderPage,portalData,stillActive); } catch { if(stillActive())c.append(empty("Dashboard unavailable","The server could not load live records. Select Dashboard to retry.")); } return;
+      c.append(empty("Loading dashboard","Fetching live account and district records."));
+      try { const latest=await portalRequest("admin/overview"); if(!stillActive())return; if(!latest.ok)throw new Error(); portalData=latest.body.data; portalDataLoaded=true; el("portal-user-label").textContent=portalData.profile?.name||portalData.profile?.email||session.role; void window.SmartKrishiAdminPages.dashboard(c,portalRequest,renderPage,portalData,stillActive); } catch { if(stillActive())c.replaceChildren(empty("Dashboard unavailable","The server could not load live records. Select Dashboard to retry.")); } return;
     }
     if(admin&&page==="farmers"){void window.SmartKrishiAdminPages.directory(c,portalRequest,stillActive);return;}
     if(admin&&page==="reports"){void window.SmartKrishiAdminPages.reports(c,portalRequest,stillActive);return;}

@@ -196,3 +196,6 @@
 @media print { .portal-topbar,.admin-toolbar,.portal-live-badge,#portal-status { display:none!important; } .portal-layout,.portal-card,.portal-stat-card { background:white!important; color:black!important; box-shadow:none!important; } .portal-stat-card * { color:black!important; } .admin-card { break-inside:avoid; } .portal-main-wrap { width:100%; padding:0; } }
 
 .admin-card .admin-stats { grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); }
+
+.portal-live-badge.portal-offline { color:#93432a; border-color:#f1d5bd; background:#fff4e8; }
+.portal-live-badge.portal-offline .online-dot { background:#c87949; box-shadow:none; }
