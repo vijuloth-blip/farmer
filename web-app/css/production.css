@@ -140,3 +140,59 @@
   .portal-stat-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .portal-stat-card { padding:14px; }
 }
+
+/* Command portal content and accessible report controls. */
+.secure-main:has(.portal-layout:not([hidden])) { display:block; padding:0; }
+.portal-layout:not([hidden]) { min-height:100vh; }
+.portal-main-wrap { width:min(100%,1500px); }
+.portal-main { padding-top:24px; }
+.portal-page-heading { margin-bottom:10px; }
+.portal-page-heading .secure-eyebrow { font-size:11px; color:#416b58; margin-bottom:5px; }
+.portal-page-heading .page-title { font-size:clamp(23px,2.2vw,32px); }
+.portal-status:empty { min-height:0; margin:0; }
+.portal-brand small { color:#4b7664; }
+.admin-toolbar { display:flex; align-items:end; flex-wrap:wrap; gap:10px; justify-content:flex-end; }
+.admin-search { display:flex; align-items:end; gap:8px; margin-right:auto; flex:1; min-width:220px; }
+.admin-search .admin-filter { flex:1; }
+.admin-filter { min-width:140px; }
+.admin-filter input, .admin-filter select { color:#214536; }
+.admin-action { color:#442e0f; border-color:#e8b55b; background:#f2b64e; }
+.admin-action:hover { background:#e7a438; }
+.admin-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.admin-stats .portal-stat-card { text-align:left; font:inherit; }
+.admin-stats button { cursor:pointer; }
+.admin-stats button:hover { outline:2px solid #659e80; }
+.admin-stats .portal-stat-value { font-size:clamp(21px,2.4vw,32px); }
+.admin-two-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.admin-split { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0,1fr); gap:16px; align-items:start; }
+.admin-card { display:grid; gap:12px; align-content:start; }
+.admin-card h2 { margin:0; padding-bottom:11px; border-bottom:1px solid var(--border-soft); }
+.admin-card h3 { margin:5px 0; color:var(--slate-green); }
+.admin-card .portal-table { min-width:420px; }
+.admin-card .portal-table-wrap { max-width:100%; }
+.admin-card .admin-toolbar { align-items:center; justify-content:flex-start; }
+.admin-split > .admin-card > div > .portal-profile-grid { margin:14px 0; }
+.admin-split > .admin-card > div > button { width:100%; margin:5px 0; }
+.admin-card textarea { resize:vertical; width:100%; padding:10px; border:1px solid var(--border); border-radius:8px; font:inherit; color:var(--ink); }
+.admin-status { display:inline-block; padding:4px 8px; border-radius:999px; background:#f6e7bd; color:#62490d; font-size:11px; font-weight:700; white-space:normal; }
+.admin-status.positive { color:#126446; background:#ddf2e6; }
+.admin-status.negative { color:#9b3131; background:#fbe3df; }
+.admin-empty { color:var(--muted); margin:0; padding:18px 12px; border:1px dashed #d3dfd6; border-radius:10px; background:#f7faf7; }
+.admin-empty-cell { text-align:center!important; padding:25px 12px!important; color:var(--muted); }
+.admin-chart { display:grid; gap:13px; padding:6px 0; }
+.admin-chart-row { display:grid; gap:6px; min-width:0; }
+.admin-chart-caption { display:flex; gap:12px; align-items:center; justify-content:space-between; color:#365448; font-size:12px; }
+.admin-chart progress, .admin-financial-chart progress { display:block; width:100%; height:10px; border:0; border-radius:10px; background:#e4ebe5; accent-color:#177b59; overflow:hidden; }
+.admin-chart progress::-webkit-progress-bar,.admin-financial-chart progress::-webkit-progress-bar { background:#e4ebe5; border-radius:10px; }
+.admin-chart progress::-webkit-progress-value,.admin-financial-chart progress::-webkit-progress-value { background:#177b59; border-radius:10px; }
+.admin-chart progress.cost::-webkit-progress-value,.admin-financial-chart progress.cost::-webkit-progress-value { background:#e8ab44; }
+.admin-financial-chart { display:grid; gap:14px; }
+.admin-financial-row { display:grid; gap:8px; padding-bottom:10px; border-bottom:1px solid #e5eee7; }
+.admin-financial-row small { color:#406154; }
+.admin-advisory { align-items:end; }
+.admin-advisory textarea { min-height:70px; }
+@media(max-width:950px) { .admin-split,.admin-two-columns { grid-template-columns:1fr; } .admin-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:560px) { .admin-toolbar { justify-content:stretch; } .admin-search { min-width:100%; } .admin-filter { flex:1; min-width:120px; } .admin-card { padding:13px; } }
+@media print { .portal-topbar,.admin-toolbar,.portal-live-badge,#portal-status { display:none!important; } .portal-layout,.portal-card,.portal-stat-card { background:white!important; color:black!important; box-shadow:none!important; } .portal-stat-card * { color:black!important; } .admin-card { break-inside:avoid; } .portal-main-wrap { width:100%; padding:0; } }
+
+.admin-card .admin-stats { grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); }

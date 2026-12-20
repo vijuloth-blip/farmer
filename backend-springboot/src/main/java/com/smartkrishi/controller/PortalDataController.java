@@ -2,7 +2,6 @@ package com.smartkrishi.controller;
 
 import com.smartkrishi.common.ApiResponse;
 import com.smartkrishi.model.User;
-import jakarta.validation.Valid;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -11,8 +10,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
-import java.sql.Statement;
-import java.time.LocalDate;
 import java.util.*;
 
 /** Read/write adapters for the existing PostgreSQL portal tables. */
@@ -26,54 +23,51 @@ public class PortalDataController {
     @GetMapping("/farmer/overview")
     public ApiResponse<Map<String, Object>> farmerOverview(Authentication auth) {
         User user = principal(auth);
-        long id = user.getId();
-        Map<String, Object> profile = oneOrEmpty("""
-                select id, full_name as name, email, phone, farmer_id as farmer_code,
-                       kyc_status, state, district, village, taluk, total_acreage
-                from users where id = ? and role = 'FARMER'
-                """, id);
+        long id = profileId(user.getId());
+        Map<String, Object> profile = farmerProfileRow(user.getId());
         List<Map<String, Object>> farms = rows("""
-                select id, farm_name as name, location, district, state, total_area_acres as acres,
-                       soil_type, irrigation_type, survey_number, soil_nitrogen, soil_phosphorus,
-                       soil_potassium, soil_ph
-                from farms where farmer_id = ? order by id desc
+                select p.id,p.plot_name as name,f.village as location,f.district,f.state,p.acreage as acres,
+                       p.soil_type,p.irrigation_type,p.survey_number,p.soil_ph
+                from plots p join farmer_profiles f on f.id=p.farmer_id where p.farmer_id=? order by p.id desc
                 """, id);
         List<Map<String, Object>> crops = rows("""
-                select id, farm_id, crop_name, variety, season, cultivated_area_acres as acres,
-                       sowing_date, expected_harvest_date, status, growth_stage, historical_entry
-                from crop_records where farmer_id = ? order by sowing_date desc, id desc
+                select c.id,c.plot_id as farm_id,c.crop_name,c.variety,c.season,p.acreage as acres,
+                       c.sowing_date,c.est_harvest_date as expected_harvest_date,c.stage as status,
+                       c.stage as growth_stage,c.is_locked as historical_entry
+                from crop_cycles c join plots p on p.id=c.plot_id where c.farmer_id=? order by c.sowing_date desc,c.id desc
                 """, id);
         List<Map<String, Object>> expenses = rows("""
-                select e.id, e.title, e.amount, e.expense_date, e.payment_mode, e.notes,
-                       c.name as category, cr.crop_name
-                from expenses e left join expense_categories c on c.id=e.category_id
-                left join crop_records cr on cr.id=e.crop_record_id
-                where e.farmer_id = ? order by e.expense_date desc, e.id desc limit 200
+                select t.id,t.description as title,t.amount_inr as amount,t.tx_date as expense_date,
+                       t.category,c.crop_name
+                from transactions t left join crop_cycles c on c.id=t.crop_cycle_id
+                where t.farmer_id=? and t.tx_type='EXPENSE' order by t.tx_date desc,t.id desc limit 200
                 """, id);
         List<Map<String, Object>> sales = rows("""
-                select id, crop_record_id, quantity, unit, price_per_unit, total_amount,
-                       sale_date, buyer_or_mandi, payment_status
-                from crop_sales where farmer_id = ? order by sale_date desc, id desc limit 200
+                select t.id,t.crop_cycle_id as crop_record_id,t.amount_inr as total_amount,t.tx_date as sale_date,
+                       t.description as buyer_or_mandi,t.settlement_status as payment_status
+                from transactions t where t.farmer_id=? and t.tx_type='INCOME' order by t.tx_date desc,t.id desc limit 200
                 """, id);
         List<Map<String, Object>> requests = farmerRequests(id);
         List<Map<String, Object>> goals = rows("""
-                select id, crop_name, crop_category, target_season, target_year, status,
-                       seed_budget_inr, fertilizer_budget_inr, irrigation_budget_inr,
-                       labor_budget_inr, estimated_net_profit_inr, projected_yield_qtl, farm_id
-                from future_goals where farmer_id = ? order by target_year desc, id desc
+                select id,recommended_crop as crop_name,target_season,target_year,status,seed_budget as seed_budget_inr,
+                       fertilizer_budget as fertilizer_budget_inr,irrigation_budget as irrigation_budget_inr,
+                       labor_budget as labor_budget_inr,est_net_profit_inr as estimated_net_profit_inr,projected_yield_qtl
+                from future_goals where farmer_id=? order by target_year desc,id desc
                 """, id);
         List<Map<String, Object>> storage = rows("""
-                select id, facility_name, quantity_qtl, storage_start, storage_end, status, response
-                from cold_storage_bookings where farmer_id = ? order by storage_start desc, id desc
+                select b.id,h.hub_name as facility_name,b.quantity_qtl,b.start_date as storage_start,b.end_date as storage_end,b.status
+                from cold_storage_bookings b join cold_storage_hubs h on h.id=b.hub_id
+                where b.farmer_id=? order by b.start_date desc,b.id desc
                 """, id);
         List<Map<String, Object>> advisories = rows("""
-                select id, title, category, crop, district, state, message, created_at, expires_at
-                from advisories where active = true and (district is null or lower(district)=lower(?))
-                  and (state is null or lower(state)=lower(?))
-                order by created_at desc limit 30
-                """, Objects.toString(profile.get("district"), ""), Objects.toString(profile.get("state"), ""));
-        BigDecimal totalExpenses = total("select coalesce(sum(amount),0) from expenses where farmer_id=?", id);
-        BigDecimal totalRevenue = total("select coalesce(sum(total_amount),0) from crop_sales where farmer_id=?", id);
+                select a.id,a.category as title,a.category,a.target_crop as crop,a.target_block as district,a.message_en as message,a.created_at
+                from advisories a where a.status='BROADCAST' and (a.target_block='ALL' or a.target_block=?)
+                  and (a.target_crop='ALL' or exists(select 1 from crop_cycles c where c.farmer_id=? and lower(c.crop_name)=lower(a.target_crop)))
+                  and (a.scheduled_at is null or a.scheduled_at<=current_timestamp)
+                order by a.created_at desc limit 30
+                """, Objects.toString(profile.get("district"), ""),id);
+        BigDecimal totalExpenses = total("select coalesce(sum(amount_inr),0) from transactions where farmer_id=? and tx_type='EXPENSE'", id);
+        BigDecimal totalRevenue = total("select coalesce(sum(amount_inr),0) from transactions where farmer_id=? and tx_type='INCOME'", id);
         return ApiResponse.ok(Map.ofEntries(
                 Map.entry("profile", profile), Map.entry("farms", farms), Map.entry("crops", crops),
                 Map.entry("expenses", expenses), Map.entry("sales", sales), Map.entry("requests", requests),
@@ -84,7 +78,7 @@ public class PortalDataController {
 
     @GetMapping("/farmer/requirements")
     public ApiResponse<Map<String, Object>> farmerRequirements(Authentication auth) {
-        List<Map<String, Object>> items = farmerRequests(principal(auth).getId());
+        List<Map<String, Object>> items = farmerRequests(profileId(principal(auth).getId()));
         Map<String, Long> counts = new LinkedHashMap<>();
         items.forEach(item -> counts.merge(Objects.toString(item.get("status"), "UNKNOWN"), 1L, Long::sum));
         return ApiResponse.ok(Map.of("countsByStatus", counts, "items", items));
@@ -99,26 +93,17 @@ public class PortalDataController {
         String details = clean(body.get("details"), 1000, "Details");
         String priority = body.getOrDefault("priority", "MEDIUM").toUpperCase(Locale.ROOT);
         if (!Set.of("LOW", "MEDIUM", "HIGH").contains(priority)) priority = "MEDIUM";
-        Long cropId = null;
-        try { if (body.get("cropRecordId") != null && !body.get("cropRecordId").isBlank()) cropId = Long.valueOf(body.get("cropRecordId")); }
-        catch (NumberFormatException ex) { throw new IllegalArgumentException("Invalid crop selection"); }
-        if (cropId != null && db.queryForObject("select count(*) from crop_records where id=? and farmer_id=?", Integer.class, cropId, user.getId()) == 0)
-            throw new IllegalArgumentException("Selected crop was not found in your account");
-        String requestTitle = title;
-        String requestCategory = category;
-        String requestDetails = details;
-        String requestPriority = priority;
-        Long requestCropId = cropId;
+        long farmerId = profileId(user.getId());
+        String code = "REQ-" + UUID.randomUUID().toString().replace("-", "").substring(0,24);
         KeyHolder key = new GeneratedKeyHolder();
+        String requestPriority = priority;
         db.update(connection -> {
             PreparedStatement ps = connection.prepareStatement("""
-                    insert into farmer_requests(farmer_id, request_type, category, title, details,
-                        priority, status, crop_record_id, created_at)
-                    values (?, 'REQUIREMENT', ?, ?, ?, ?, 'REQUESTED', ?, current_timestamp)
-                    """, Statement.RETURN_GENERATED_KEYS);
-            ps.setLong(1, user.getId()); ps.setString(2, requestCategory); ps.setString(3, requestTitle);
-            ps.setString(4, requestDetails); ps.setString(5, requestPriority);
-            if (requestCropId == null) ps.setNull(6, java.sql.Types.BIGINT); else ps.setLong(6, requestCropId);
+                    insert into present_requirements(req_code,farmer_id,category,title,notes,priority,status,est_cost_inr,created_at)
+                    values (?, ?, ?, ?, ?, ?, 'REQUESTED', 0, current_timestamp)
+                    """, new String[]{"id"});
+            ps.setString(1,code); ps.setLong(2,farmerId); ps.setString(3,category); ps.setString(4,title);
+            ps.setString(5,details); ps.setString(6,requestPriority);
             return ps;
         }, key);
         long requestId = Objects.requireNonNull(key.getKey()).longValue();
@@ -128,25 +113,29 @@ public class PortalDataController {
 
     @GetMapping("/farmer/past-problems")
     public ApiResponse<Map<String, Object>> farmerHistory(Authentication auth) {
-        long id = principal(auth).getId();
+        long id = profileId(principal(auth).getId());
         return ApiResponse.ok(Map.of(
                 "crops", rows("""
-                        select id, crop_name, season, extract(year from sowing_date)::int as year,
-                               growth_stage, status, historical_entry, locked_at, notes
-                        from crop_records where farmer_id=? and historical_entry=true
-                        order by sowing_date desc, id desc
+                        select id,crop_name,season,year,stage as growth_stage,stage as status,is_locked as historical_entry
+                        from crop_cycles where farmer_id=? and is_locked=true order by year desc,id desc
                         """, id),
-                "requests", rows("select id, request_type, title, status, response, reviewed_at, created_at from farmer_requests where farmer_id=? and request_type in ('PAST_RECORD','RECORD_UPDATE') order by created_at desc", id)));
+                "requests", rows("""
+                        select id,'PAST_RECORD' as request_type,reason as title,status,review_comment as response,created_at
+                        from record_update_requests where farmer_id=? order by created_at desc
+                        """,id)));
     }
 
     @GetMapping("/farmer/crop-catalogue")
     public ApiResponse<List<Map<String, Object>>> cropCatalogue() {
-        return ApiResponse.ok(rows("select id, crop_name, crop_type, ideal_season, recommended_soil, duration_days, description from crop_master where active=true order by crop_type,crop_name"));
+        return ApiResponse.ok(rows("""
+                select id,crop_name,region as crop_type,season as ideal_season,soil_type as recommended_soil,duration_days
+                from crop_guidance_guides order by crop_name,region,season
+                """));
     }
 
     @GetMapping("/farmer/profile")
     public ApiResponse<Map<String, Object>> farmerProfile(Authentication auth) {
-        return ApiResponse.ok(oneOrEmpty("select id, full_name as name, email, phone, farmer_id as farmer_code, kyc_status, state, district, village, taluk, total_acreage, profile_photo_data from users where id=? and role='FARMER'", principal(auth).getId()));
+        return ApiResponse.ok(farmerProfileRow(principal(auth).getId()));
     }
 
     @GetMapping("/employee/overview")
@@ -155,8 +144,8 @@ public class PortalDataController {
         Map<String, Object> profile = oneOrEmpty("select id, full_name as name, email, phone, role, active, null::text as district from users where id=?", u.getId());
         List<Map<String, Object>> tasks = rows("""
                 select r.id, r.title, r.category, r.notes as details, r.priority, r.status,
-                       r.created_at, f.full_name as farmer_name, '' as farmer_district
-                from present_requirements r join users f on f.id=r.farmer_id
+                       r.created_at, f.full_name as farmer_name, f.district as farmer_district
+                from present_requirements r join farmer_profiles f on f.id=r.farmer_id
                 where r.assigned_officer_id=? order by r.created_at desc limit 100
                 """, u.getId());
         return ApiResponse.ok(Map.of("profile", profile, "tasks", tasks));
@@ -168,94 +157,34 @@ public class PortalDataController {
         String term = commodity == null ? "" : commodity.trim();
         String place = district == null ? "" : district.trim();
         return ApiResponse.ok(rows("""
-                select id, state, district, market, commodity, variety, min_price, max_price,
-                       modal_price, unit, price_date, source_name, source_url
-                from verified_mandi_prices where active=true
+                select id,state,district,mandi_name as market,commodity,variety,min_price,max_price,
+                       modal_price,'qtl' as unit,price_date,data_source as source_name
+                from mandi_prices where upper(coalesce(data_source,'')) not in ('','UNVERIFIED','DEMO','SAMPLE','PENDING_AUDIT')
                   and (?='' or commodity ilike ('%' || ? || '%'))
                   and (?='' or district ilike ('%' || ? || '%'))
-                order by price_date desc, district, market limit 200
+                order by price_date desc, district, mandi_name limit 200
                 """, term, term, place, place));
-    }
-
-    @GetMapping("/admin/overview")
-    public ApiResponse<Map<String, Object>> adminOverview(Authentication auth) {
-        User currentAdmin = principal(auth);
-        Map<String, Object> profile = oneOrEmpty("select full_name as name, email, phone, role, null::text as district from users where id=?", currentAdmin.getId());
-        List<Map<String, Object>> counts = rows("select role, count(*) as total from users where active=true and upper(status)='ACTIVE' group by role order by role");
-        List<Map<String, Object>> activity = rows("""
-                select id, actor_name as user_name, actor_role as user_role, action as action_type,
-                       concat(entity_type, case when entity_id is null or entity_id='' then '' else concat(' · ', entity_id) end) as description,
-                       created_at
-                from audit_logs order by created_at desc limit 30
-                """);
-        List<Map<String, Object>> requests = rows("""
-                select r.id, r.title, r.category, r.priority, r.status, r.created_at,
-                       u.full_name as farmer_name, u.district as farmer_district
-                from present_requirements r join users u on u.id=r.farmer_id
-                order by r.created_at desc limit 100
-                """);
-        return ApiResponse.ok(Map.of("profile", profile, "roleCounts", counts, "activity", activity, "requests", requests,
-                "pendingRequests", requests.stream().filter(r -> "REQUESTED".equalsIgnoreCase(Objects.toString(r.get("status"), ""))).count()));
-    }
-
-    @GetMapping("/admin/accounts")
-    public ApiResponse<List<Map<String, Object>>> adminAccounts(@RequestParam(defaultValue = "all") String role) {
-        if (role.equalsIgnoreCase("all")) return ApiResponse.ok(rows("""
-                select id, full_name as name, email, phone, role, username_code as farmer_code,
-                       username_code as employee_id, district, state, kyc_status, active, status, created_at
-                from users where active=true and upper(status)='ACTIVE' order by id desc limit 200
-                """));
-        return ApiResponse.ok(rows("""
-                select id, full_name as name, email, phone, role, username_code as farmer_code,
-                       username_code as employee_id, district, state, kyc_status, active, status, created_at
-                from users where active=true and upper(status)='ACTIVE' and upper(role)=upper(?) order by id desc limit 200
-                """, role));
-    }
-
-    @GetMapping("/admin/future-plan")
-    public ApiResponse<Map<String, Object>> adminFuturePlan() {
-        List<Map<String, Object>> goals = rows("""
-                select target_season, target_year, crop_name, crop_category,
-                       count(distinct farmer_id) as farmer_count, coalesce(sum(projected_yield_qtl),0) as projected_yield_qtl,
-                       coalesce(sum(seed_budget_inr + fertilizer_budget_inr + irrigation_budget_inr + labor_budget_inr),0) as planned_input_cost_inr
-                from future_goals group by target_season, target_year, crop_name, crop_category
-                order by target_year desc, target_season, crop_name
-                """);
-        List<Map<String, Object>> storage = rows("""
-                select facility_name, status, count(*) as booking_count, coalesce(sum(quantity_qtl),0) as booked_qtl
-                from cold_storage_bookings group by facility_name, status order by facility_name, status
-                """);
-        List<Map<String, Object>> advisories = rows("""
-                select id, title, category, crop, district, state, active, created_at, expires_at
-                from advisories order by created_at desc limit 100
-                """);
-        return ApiResponse.ok(Map.of("goals", goals, "storage", storage, "advisories", advisories));
-    }
-
-    @GetMapping("/admin/reports")
-    public ApiResponse<Map<String, Object>> adminReports() {
-        List<Map<String, Object>> revenue = rows("""
-                select extract(year from sale_date)::int as year, coalesce(sum(total_amount),0) as revenue_inr,
-                       coalesce(sum(quantity),0) as sold_quantity
-                from crop_sales group by extract(year from sale_date) order by year
-                """);
-        List<Map<String, Object>> expenses = rows("""
-                select extract(year from expense_date)::int as year, coalesce(sum(amount),0) as cost_inr
-                from expenses group by extract(year from expense_date) order by year
-                """);
-        List<Map<String, Object>> requests = rows("""
-                select category, status, count(*) as total
-                from farmer_requests group by category, status order by category, status
-                """);
-        return ApiResponse.ok(Map.of("revenue", revenue, "expenses", expenses, "requests", requests));
     }
 
     private List<Map<String, Object>> farmerRequests(long id) {
         return rows("""
-                select id, request_type, category, title, details, priority, status, response,
-                       created_at, reviewed_at, crop_record_id
-                from farmer_requests where farmer_id=? order by created_at desc, id desc limit 200
+                select id,'REQUIREMENT' as request_type,category,title,notes as details,priority,status,notes as response,created_at
+                from present_requirements where farmer_id=? order by created_at desc,id desc limit 200
                 """, id);
+    }
+
+    private long profileId(long userId) {
+        List<Map<String,Object>> profiles = rows("select id from farmer_profiles where user_id=?",userId);
+        if (profiles.isEmpty()) throw new IllegalArgumentException("Farmer profile is not available");
+        return ((Number)profiles.getFirst().get("id")).longValue();
+    }
+
+    private Map<String,Object> farmerProfileRow(long userId) {
+        return oneOrEmpty("""
+                select f.id,f.full_name as name,u.email,coalesce(u.phone,u.mobile_number) as phone,f.farmer_code,
+                       f.kyc_status,f.state,f.district,f.village,f.taluk,f.total_acreage
+                from farmer_profiles f join users u on u.id=f.user_id where u.id=? and u.role='FARMER'
+                """,userId);
     }
 
     private List<Map<String, Object>> rows(String sql, Object... args) { return db.queryForList(sql, args); }

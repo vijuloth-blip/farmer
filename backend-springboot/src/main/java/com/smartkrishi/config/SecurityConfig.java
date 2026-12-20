@@ -47,7 +47,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Allow only internal error dispatches so a server error cannot turn into a misleading 403.
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
-                .requestMatchers("/", "/production.html", "/css/production.css", "/css/styles.css", "/js/production.js", "/js/admin-security.js").permitAll()
+                .requestMatchers("/", "/production.html", "/css/production.css", "/css/styles.css", "/js/production.js", "/js/admin-security.js", "/js/admin-pages.js").permitAll()
                 .requestMatchers("/actuator/health", "/swagger-ui/**", "/v3/api-docs/**",
                                  "/api/v1/auth/**", "/api/v1/employee/auth/**", "/api/v1/admin/auth/**",
                                  "/api/v1/market/**").permitAll()
