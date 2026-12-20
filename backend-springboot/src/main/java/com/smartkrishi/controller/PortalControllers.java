@@ -42,8 +42,16 @@ class PortalSummaryController {
 
     // ---- Farmer: Direct edit/delete of locked past records blocked with 403 ----
     @PutMapping("/farmer/past-problems/{id}")
-    @DeleteMapping("/farmer/past-problems/{id}")
     public ResponseEntity<ApiResponse<Void>> blockLockedPastEdit(@PathVariable Long id) {
+        return lockedPastRecordResponse();
+    }
+
+    @DeleteMapping("/farmer/past-problems/{id}")
+    public ResponseEntity<ApiResponse<Void>> blockLockedPastDelete(@PathVariable Long id) {
+        return lockedPastRecordResponse();
+    }
+
+    private ResponseEntity<ApiResponse<Void>> lockedPastRecordResponse() {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ApiResponse.fail("Locked past record cannot be edited directly. Submit a Request Past Record Update instead."));
     }
