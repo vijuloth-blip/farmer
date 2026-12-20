@@ -152,12 +152,12 @@ public class PortalDataController {
     @GetMapping("/employee/overview")
     public ApiResponse<Map<String, Object>> employeeOverview(Authentication auth) {
         User u = principal(auth);
-        Map<String, Object> profile = oneOrEmpty("select id, full_name as name, email, phone, employee_id, role, district, state, active from users where id=?", u.getId());
+        Map<String, Object> profile = oneOrEmpty("select id, full_name as name, email, phone, role, active, null::text as district from users where id=?", u.getId());
         List<Map<String, Object>> tasks = rows("""
-                select r.id, r.title, r.category, r.request_type, r.details, r.priority, r.status,
-                       r.created_at, f.full_name as farmer_name, f.district as farmer_district
-                from farmer_requests r join users f on f.id=r.farmer_id
-                where r.reviewer_id=? order by r.created_at desc limit 100
+                select r.id, r.title, r.category, r.notes as details, r.priority, r.status,
+                       r.created_at, f.full_name as farmer_name, '' as farmer_district
+                from present_requirements r join users f on f.id=r.farmer_id
+                where r.assigned_officer_id=? order by r.created_at desc limit 100
                 """, u.getId());
         return ApiResponse.ok(Map.of("profile", profile, "tasks", tasks));
     }
@@ -179,12 +179,17 @@ public class PortalDataController {
 
     @GetMapping("/admin/overview")
     public ApiResponse<Map<String, Object>> adminOverview() {
-        List<Map<String, Object>> counts = rows("select role, count(*) as total from users where coalesce(deleted,false)=false group by role order by role");
-        List<Map<String, Object>> activity = rows("select id, user_name, user_role, action_type, description, created_at from activity_logs order by created_at desc limit 30");
+        List<Map<String, Object>> counts = rows("select role, count(*) as total from users where active=true and upper(status)='ACTIVE' group by role order by role");
+        List<Map<String, Object>> activity = rows("""
+                select id, actor_name as user_name, actor_role as user_role, action as action_type,
+                       concat(entity_type, case when entity_id is null or entity_id='' then '' else concat(' · ', entity_id) end) as description,
+                       created_at
+                from audit_logs order by created_at desc limit 30
+                """);
         List<Map<String, Object>> requests = rows("""
-                select r.id, r.title, r.category, r.request_type, r.priority, r.status, r.created_at,
+                select r.id, r.title, r.category, r.priority, r.status, r.created_at,
                        u.full_name as farmer_name, u.district as farmer_district
-                from farmer_requests r join users u on u.id=r.farmer_id
+                from present_requirements r join users u on u.id=r.farmer_id
                 order by r.created_at desc limit 100
                 """);
         return ApiResponse.ok(Map.of("roleCounts", counts, "activity", activity, "requests", requests,
@@ -194,14 +199,16 @@ public class PortalDataController {
     @GetMapping("/admin/accounts")
     public ApiResponse<List<Map<String, Object>>> adminAccounts(@RequestParam(defaultValue = "all") String role) {
         if (role.equalsIgnoreCase("all")) return ApiResponse.ok(rows("""
-                select id, full_name as name, email, phone, role, farmer_id as farmer_code,
-                       employee_id, district, state, kyc_status, active, status, created_at
-                from users where coalesce(deleted,false)=false order by id desc limit 200
+                select id, full_name as name, email, phone, role, username_code as farmer_code,
+                       null::text as employee_id, null::text as district, null::text as state,
+                       null::text as kyc_status, active, status, created_at
+                from users where active=true and upper(status)='ACTIVE' order by id desc limit 200
                 """));
         return ApiResponse.ok(rows("""
-                select id, full_name as name, email, phone, role, farmer_id as farmer_code,
-                       employee_id, district, state, kyc_status, active, status, created_at
-                from users where coalesce(deleted,false)=false and upper(role)=upper(?) order by id desc limit 200
+                select id, full_name as name, email, phone, role, username_code as farmer_code,
+                       null::text as employee_id, null::text as district, null::text as state,
+                       null::text as kyc_status, active, status, created_at
+                from users where active=true and upper(status)='ACTIVE' and upper(role)=upper(?) order by id desc limit 200
                 """, role));
     }
 
