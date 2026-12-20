@@ -152,3 +152,18 @@ CREATE TABLE IF NOT EXISTS crop_guidance_guides (
   timeline_json       JSONB NULL,
   ipm_json            JSONB NULL
 );
+
+CREATE INDEX IF NOT EXISTS portal_request_time ON present_requirements(created_at DESC);
+CREATE INDEX IF NOT EXISTS portal_request_farmer ON present_requirements(farmer_id,status);
+CREATE INDEX IF NOT EXISTS portal_audit_time ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS portal_audit_action ON audit_logs(action,entity_id,created_at);
+CREATE INDEX IF NOT EXISTS portal_tx_farmer ON transactions(farmer_id,tx_date);
+CREATE INDEX IF NOT EXISTS portal_crop_farmer ON crop_cycles(farmer_id);
+CREATE INDEX IF NOT EXISTS portal_profile_district ON farmer_profiles(district);
+ALTER TABLE present_requirements ADD COLUMN IF NOT EXISTS office_response text;
+ALTER TABLE present_requirements ALTER COLUMN notes TYPE text;
+CREATE TABLE IF NOT EXISTS portal_msp (
+    commodity varchar(100) NOT NULL, season varchar(40) NOT NULL,
+    price numeric(12,2) NOT NULL CHECK(price>0), updated_at timestamp DEFAULT current_timestamp,
+    PRIMARY KEY(commodity,season)
+);

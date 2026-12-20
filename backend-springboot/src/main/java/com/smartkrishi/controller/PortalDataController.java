@@ -158,7 +158,7 @@ public class PortalDataController {
         String place = district == null ? "" : district.trim();
         return ApiResponse.ok(rows("""
                 select id,state,district,mandi_name as market,commodity,variety,min_price,max_price,
-                       modal_price,'qtl' as unit,price_date,data_source as source_name
+                       arrivals_qtl,msp_price,modal_price,'qtl' as unit,price_date,data_source as source_name
                 from mandi_prices where upper(coalesce(data_source,'')) not in ('','UNVERIFIED','DEMO','SAMPLE','PENDING_AUDIT')
                   and (?='' or commodity ilike ('%' || ? || '%'))
                   and (?='' or district ilike ('%' || ? || '%'))
@@ -168,7 +168,7 @@ public class PortalDataController {
 
     private List<Map<String, Object>> farmerRequests(long id) {
         return rows("""
-                select id,'REQUIREMENT' as request_type,category,title,notes as details,priority,status,notes as response,created_at
+                select id,'REQUIREMENT' as request_type,category,title,notes as details,priority,status,office_response as response,created_at
                 from present_requirements where farmer_id=? order by created_at desc,id desc limit 200
                 """, id);
     }

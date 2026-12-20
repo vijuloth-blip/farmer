@@ -71,6 +71,8 @@ class PortalSummaryController {
                                                              Authentication auth, HttpServletRequest req) {
         User u = (User) auth.getPrincipal();
         PresentRequirement pr = reqRepo.findById(id).orElseThrow(() -> new IllegalArgumentException("Requirement not found"));
+        if (!u.getId().equals(pr.getAssignedOfficerId()) || !"ASSIGNED".equals(pr.getStatus()))
+            throw new org.springframework.security.access.AccessDeniedException("Active assignment required");
         String oldStatus = pr.getStatus();
         String decision = body.getOrDefault("decision", "FORWARD");
         pr.setStatus("HOLD".equalsIgnoreCase(decision) ? "HOLD_INFO" : "PRE_VERIFIED");
@@ -116,25 +118,48 @@ class PortalSummaryController {
             throw new IllegalArgumentException("Mandatory Admin verification note is required");
         }
         RecordUpdateRequest rur = auditReqRepo.findById(id).orElseThrow(() -> new IllegalArgumentException("Audit request not found"));
+        if (Set.of("APPROVED","REJECTED").contains(rur.getStatus()))
+            throw new IllegalArgumentException("Already decided");
+        if (!"past_problems".equalsIgnoreCase(rur.getTargetTable()) || !"recovered_inr".equalsIgnoreCase(rur.getFieldName()))
+            throw new IllegalArgumentException("Unsupported field");
+        PastProblem target = pastRepo.findById(rur.getTargetRecordId()).orElseThrow();
+        if (!Objects.equals(target.getFarmerId(),rur.getFarmerId()) || !target.isLocked())
+            throw new IllegalArgumentException("Record mismatch");
+        BigDecimal value = new BigDecimal(rur.getRequestedValue());
+        if (value.signum()<0 || target.getRecoveredInr().compareTo(new BigDecimal(rur.getOldValue()))!=0)
+            throw new IllegalArgumentException("Verify the ledger values");
         String oldVal = rur.getOldValue();
         rur.setStatus("APPROVED");
         rur.setReviewedBy(u.getId());
         rur.setReviewComment(note);
         auditReqRepo.save(rur);
 
-        if ("past_problems".equalsIgnoreCase(rur.getTargetTable())) {
-            pastRepo.findById(rur.getTargetRecordId()).ifPresent(pp -> {
-                if ("recovered_inr".equalsIgnoreCase(rur.getFieldName())) {
-                    pp.setRecoveredInr(new BigDecimal(rur.getRequestedValue().replaceAll("[^0-9.]", "")));
-                    pp.setStatus("RESOLVED");
-                    pastRepo.save(pp);
-                }
-            });
-        }
+        target.setRecoveredInr(value);
+        target.setStatus("RESOLVED");
+        pastRepo.save(target);
         auditLogService.append(u.getId(), u.getRole(), u.getUsernameCode(), null,
                 "UNLOCK_RECORD", rur.getTargetTable().toUpperCase(), rur.getAuditCode(),
                 oldVal, rur.getRequestedValue(), note, req.getRemoteAddr());
         return ApiResponse.ok("Locked record unlocked and updated atomically", rur);
+    }
+
+    @PostMapping("/admin/past-audits/{id}/reject")
+    @Transactional
+    public ApiResponse<?> reject(@PathVariable Long id, @RequestBody Map<String,String> body,
+                                 Authentication auth, HttpServletRequest http) {
+        User actor = requireAuditAdministrator(auth);
+        String note = Objects.toString(body.get("note"),"").strip();
+        RecordUpdateRequest row = auditReqRepo.findById(id).orElseThrow();
+        if (note.isEmpty() || note.length()>250 || Set.of("APPROVED","REJECTED").contains(row.getStatus()))
+            throw new IllegalArgumentException("Check note and decision status");
+        String previous = row.getStatus();
+        row.setStatus("REJECTED");
+        row.setReviewedBy(actor.getId());
+        row.setReviewComment(note);
+        auditReqRepo.saveAndFlush(row);
+        auditLogService.append(actor.getId(),actor.getRole(),actor.getFullName(),null,"REJECT_UPDATE",
+                "RECORD_UPDATE",row.getAuditCode(),previous,"REJECTED",note,http.getRemoteAddr());
+        return ApiResponse.ok(Map.of("status","REJECTED"));
     }
 
     // ---- Admin: Read-only Append-Only Audit Logs (no PUT or DELETE routes exist) ----

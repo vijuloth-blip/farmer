@@ -35,7 +35,7 @@ public class AdminOperationsController {
                 group by role order by role
                 """);
         List<Map<String, Object>> requests = rows("""
-                select r.id, r.req_code, r.title, r.category, r.priority, r.status, r.created_at,
+                select r.id, f.village, r.assigned_officer_id, r.req_code, r.title, r.category, r.priority, r.status, r.created_at,
                        r.est_cost_inr, f.full_name as farmer_name, f.district as farmer_district
                 from present_requirements r join farmer_profiles f on f.id=r.farmer_id
                 where (?='' or f.district=?) order by r.created_at desc limit 100
@@ -161,7 +161,7 @@ public class AdminOperationsController {
                 from future_goals group by target_season,target_year,recommended_crop order by target_year desc,target_season,recommended_crop
                 """);
         List<Map<String, Object>> storage = rows("""
-                select hub_name as facility_name, total_capacity_qtl, booked_qtl from cold_storage_hubs order by hub_name
+                select id,block,hub_name as facility_name, total_capacity_qtl, booked_qtl from cold_storage_hubs order by hub_name
                 """);
         List<Map<String, Object>> advisories = rows("""
                 select id, category as title, category, target_crop as crop, target_block as district,
@@ -244,6 +244,61 @@ public class AdminOperationsController {
         String scope = clean(body.get("scope"),300);
         audit.append(actor.getId(),actor.getRole(),actor.getFullName(),null,"EXPORT_"+kind,"ADMIN_EXPORT",format,null,null,scope,http.getRemoteAddr());
         return ApiResponse.ok("Export recorded", Map.of("format",format));
+    }
+
+
+    @PostMapping("/requests/{id}/decision")
+    @Transactional
+    public ApiResponse<?> decide(Authentication auth, HttpServletRequest http, @PathVariable long id,
+                                  @RequestBody Map<String,String> body) {
+        User actor = admin(auth);
+        String note = reason(body);
+        String action = clean(body.get("action"),20);
+        Long officer = null;
+        if ("ASSIGN".equals(action)) {
+            officer = Long.valueOf(body.get("officer"));
+            if (count("select count(*) from users where id=? and active and status='ACTIVE' and role in ('FIELD_OFFICER','AGRONOMIST')",officer)!=1)
+                throw new IllegalArgumentException("Select an active field officer or agronomist");
+        } else if (!"APPROVE".equals(action)) throw new IllegalArgumentException("Unknown decision");
+        String next = officer == null ? "APPROVED" : "ASSIGNED";
+        int changed = db.update("update present_requirements set status=?,assigned_officer_id=coalesce(?,assigned_officer_id),office_response=? where id=? and status=? and status in ('REQUESTED','PRE_VERIFIED','HOLD_INFO','ASSIGNED','PENDING','IN_REVIEW')",
+                next,officer,note,id,body.get("status"));
+        if (changed!=1) throw new IllegalArgumentException("Request changed or closed");
+        audit.append(actor.getId(),actor.getRole(),actor.getFullName(),officer,action,"PRESENT_REQUIREMENT",
+                Long.toString(id),body.get("status"),next,note,http.getRemoteAddr());
+        return ApiResponse.ok(Map.of("status",next));
+    }
+
+    @PostMapping("/hubs/{id}/capacity")
+    @Transactional
+    public ApiResponse<?> capacity(Authentication auth,HttpServletRequest http,@PathVariable long id,
+                                   @RequestBody Map<String,String> body) {
+        User actor=admin(auth);
+        var capacity=new java.math.BigDecimal(body.get("capacity"));
+        if (db.update("update cold_storage_hubs set total_capacity_qtl=?,updated_at=current_timestamp where id=? and total_capacity_qtl<? and booked_qtl<=?",capacity,id,capacity,capacity)!=1)
+            throw new IllegalArgumentException("Increase the existing capacity");
+        audit.append(actor.getId(),actor.getRole(),actor.getFullName(),null,"EXPAND_CAPACITY","HUB",
+                Long.toString(id),null,capacity.toPlainString(),reason(body),http.getRemoteAddr());
+        return ApiResponse.ok(Map.of("capacity",capacity));
+    }
+
+    @GetMapping("/benchmarks")
+    public ApiResponse<?> benchmarks(Authentication auth) {
+        admin(auth);
+        return ApiResponse.ok(rows("select commodity,season,price from portal_msp order by updated_at desc,commodity"));
+    }
+
+    @PostMapping("/benchmarks")
+    @Transactional
+    public ApiResponse<?> benchmark(Authentication auth,HttpServletRequest http,@RequestBody Map<String,String> body) {
+        User actor=admin(auth);
+        String commodity=clean(body.get("commodity"),100).toUpperCase(Locale.ROOT);
+        String season=clean(body.get("season"),40).toUpperCase(Locale.ROOT);
+        var price=new java.math.BigDecimal(body.get("price"));
+        db.update("insert into portal_msp(commodity,season,price) values(?,?,?) on conflict(commodity,season) do update set price=excluded.price,updated_at=current_timestamp",commodity,season,price);
+        audit.append(actor.getId(),actor.getRole(),actor.getFullName(),null,"SAVE_MSP","MARKET",season,null,
+                commodity+" "+price,reason(body),http.getRemoteAddr());
+        return ApiResponse.ok(Map.of("price",price));
     }
 
     private List<Map<String,Object>> districts() {
