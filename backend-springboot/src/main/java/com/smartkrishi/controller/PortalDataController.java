@@ -178,7 +178,9 @@ public class PortalDataController {
     }
 
     @GetMapping("/admin/overview")
-    public ApiResponse<Map<String, Object>> adminOverview() {
+    public ApiResponse<Map<String, Object>> adminOverview(Authentication auth) {
+        User currentAdmin = principal(auth);
+        Map<String, Object> profile = oneOrEmpty("select full_name as name, email, phone, role, null::text as district from users where id=?", currentAdmin.getId());
         List<Map<String, Object>> counts = rows("select role, count(*) as total from users where active=true and upper(status)='ACTIVE' group by role order by role");
         List<Map<String, Object>> activity = rows("""
                 select id, actor_name as user_name, actor_role as user_role, action as action_type,
@@ -192,7 +194,7 @@ public class PortalDataController {
                 from present_requirements r join users u on u.id=r.farmer_id
                 order by r.created_at desc limit 100
                 """);
-        return ApiResponse.ok(Map.of("roleCounts", counts, "activity", activity, "requests", requests,
+        return ApiResponse.ok(Map.of("profile", profile, "roleCounts", counts, "activity", activity, "requests", requests,
                 "pendingRequests", requests.stream().filter(r -> "REQUESTED".equalsIgnoreCase(Objects.toString(r.get("status"), ""))).count()));
     }
 
@@ -210,6 +212,44 @@ public class PortalDataController {
                        null::text as kyc_status, active, status, created_at
                 from users where active=true and upper(status)='ACTIVE' and upper(role)=upper(?) order by id desc limit 200
                 """, role));
+    }
+
+    @GetMapping("/admin/future-plan")
+    public ApiResponse<Map<String, Object>> adminFuturePlan() {
+        List<Map<String, Object>> goals = rows("""
+                select target_season, target_year, crop_name, crop_category,
+                       count(distinct farmer_id) as farmer_count, coalesce(sum(projected_yield_qtl),0) as projected_yield_qtl,
+                       coalesce(sum(seed_budget_inr + fertilizer_budget_inr + irrigation_budget_inr + labor_budget_inr),0) as planned_input_cost_inr
+                from future_goals group by target_season, target_year, crop_name, crop_category
+                order by target_year desc, target_season, crop_name
+                """);
+        List<Map<String, Object>> storage = rows("""
+                select facility_name, status, count(*) as booking_count, coalesce(sum(quantity_qtl),0) as booked_qtl
+                from cold_storage_bookings group by facility_name, status order by facility_name, status
+                """);
+        List<Map<String, Object>> advisories = rows("""
+                select id, title, category, crop, district, state, active, created_at, expires_at
+                from advisories order by created_at desc limit 100
+                """);
+        return ApiResponse.ok(Map.of("goals", goals, "storage", storage, "advisories", advisories));
+    }
+
+    @GetMapping("/admin/reports")
+    public ApiResponse<Map<String, Object>> adminReports() {
+        List<Map<String, Object>> revenue = rows("""
+                select extract(year from sale_date)::int as year, coalesce(sum(total_amount),0) as revenue_inr,
+                       coalesce(sum(quantity),0) as sold_quantity
+                from crop_sales group by extract(year from sale_date) order by year
+                """);
+        List<Map<String, Object>> expenses = rows("""
+                select extract(year from expense_date)::int as year, coalesce(sum(amount),0) as cost_inr
+                from expenses group by extract(year from expense_date) order by year
+                """);
+        List<Map<String, Object>> requests = rows("""
+                select category, status, count(*) as total
+                from farmer_requests group by category, status order by category, status
+                """);
+        return ApiResponse.ok(Map.of("revenue", revenue, "expenses", expenses, "requests", requests));
     }
 
     private List<Map<String, Object>> farmerRequests(long id) {

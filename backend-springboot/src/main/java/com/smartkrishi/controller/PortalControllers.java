@@ -75,6 +75,27 @@ class PortalSummaryController {
     }
 
     // ---- Admin: Atomic Locked-Record Final Unlock (optimistic lock + mandatory note) ----
+    @GetMapping("/admin/past-audits")
+    public ApiResponse<?> getPastAuditRequests(@RequestParam(defaultValue = "0") int page,
+                                               @RequestParam(defaultValue = "50") int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(100, Math.max(1, size));
+        return ApiResponse.ok(auditReqRepo.findAll(PageRequest.of(safePage, safeSize,
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt")))
+                .getContent().stream().map(r -> Map.ofEntries(
+                Map.entry("id", r.getId()), Map.entry("audit_code", Objects.toString(r.getAuditCode(), "")),
+                Map.entry("farmer_id", Objects.toString(r.getFarmerId(), "")),
+                Map.entry("target_table", Objects.toString(r.getTargetTable(), "")),
+                Map.entry("target_record_id", Objects.toString(r.getTargetRecordId(), "")),
+                Map.entry("field_name", Objects.toString(r.getFieldName(), "")),
+                Map.entry("old_value", Objects.toString(r.getOldValue(), "")),
+                Map.entry("requested_value", Objects.toString(r.getRequestedValue(), "")),
+                Map.entry("reason", Objects.toString(r.getReason(), "")),
+                Map.entry("status", Objects.toString(r.getStatus(), "")),
+                Map.entry("created_at", Objects.toString(r.getCreatedAt(), "")),
+                Map.entry("version", r.getVersion()))).toList());
+    }
+
     @PostMapping("/admin/past-audits/{id}/unlock")
     @Transactional
     public ApiResponse<RecordUpdateRequest> adminUnlockPastRecord(@PathVariable Long id,
