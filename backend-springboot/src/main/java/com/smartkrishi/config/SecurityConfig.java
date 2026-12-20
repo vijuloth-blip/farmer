@@ -54,7 +54,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/farmer/**").hasRole("FARMER")
                 .requestMatchers("/api/v1/employee/**").hasAnyRole(
                     "FIELD_OFFICER", "AGRONOMIST", "MANDI_OPERATOR", "SOIL_LAB_TECH", "BLOCK_OFFICER", "DISTRICT_ADMIN", "SUPER_ADMIN")
-                .requestMatchers("/api/v1/admin/security/**").hasAnyRole("SUPER_ADMIN", "DISTRICT_ADMIN")
+                .requestMatchers("/api/v1/admin/security/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "DISTRICT_ADMIN")
                 // Legacy ADMIN accounts may use the read-only admin portal endpoints.
                 // /admin/security/** is matched above and remains limited to scoped admins.
                 .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "DISTRICT_ADMIN")

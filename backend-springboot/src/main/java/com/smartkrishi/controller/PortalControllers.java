@@ -3,6 +3,7 @@ package com.smartkrishi.controller;
 import com.smartkrishi.audit.AuditLogRepository;
 import com.smartkrishi.audit.AuditLogService;
 import com.smartkrishi.common.ApiResponse;
+import com.smartkrishi.common.RoleHierarchy;
 import com.smartkrishi.model.*;
 import com.smartkrishi.repository.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,6 +39,13 @@ class PortalSummaryController {
         this.mandiRepo = mandiRepo;
         this.auditLogRepo = auditLogRepo;
         this.auditLogService = auditLogService;
+    }
+
+    private User requireAuditAdministrator(Authentication auth) {
+        User user = (User) auth.getPrincipal();
+        if (!RoleHierarchy.isAdmin(user.getRole()))
+            throw new org.springframework.security.access.AccessDeniedException("Administrator role required");
+        return user;
     }
 
     // ---- Farmer: Direct edit/delete of locked past records blocked with 403 ----
@@ -76,8 +84,9 @@ class PortalSummaryController {
 
     // ---- Admin: Atomic Locked-Record Final Unlock (optimistic lock + mandatory note) ----
     @GetMapping("/admin/past-audits")
-    public ApiResponse<?> getPastAuditRequests(@RequestParam(defaultValue = "0") int page,
+    public ApiResponse<?> getPastAuditRequests(Authentication auth, @RequestParam(defaultValue = "0") int page,
                                                @RequestParam(defaultValue = "50") int size) {
+        requireAuditAdministrator(auth);
         int safePage = Math.max(0, page);
         int safeSize = Math.min(100, Math.max(1, size));
         return ApiResponse.ok(auditReqRepo.findAll(PageRequest.of(safePage, safeSize,
@@ -101,7 +110,7 @@ class PortalSummaryController {
     public ApiResponse<RecordUpdateRequest> adminUnlockPastRecord(@PathVariable Long id,
                                                                   @RequestBody Map<String, String> body,
                                                                   Authentication auth, HttpServletRequest req) {
-        User u = (User) auth.getPrincipal();
+        User u = requireAuditAdministrator(auth);
         String note = body.getOrDefault("note", "").trim();
         if (note.isEmpty()) {
             throw new IllegalArgumentException("Mandatory Admin verification note is required");

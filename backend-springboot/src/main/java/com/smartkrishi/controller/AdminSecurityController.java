@@ -50,7 +50,8 @@ public class AdminSecurityController {
             @RequestParam(defaultValue = "all") String role,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return ApiResponse.ok(secService.listUsersByFilter(role, PageRequest.of(page, size)));
+        return ApiResponse.ok(secService.listUsersByFilter(role,
+                PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)))));
     }
 
     @GetMapping("/global-policy")

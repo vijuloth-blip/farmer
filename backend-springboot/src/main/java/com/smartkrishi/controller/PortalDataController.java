@@ -202,14 +202,12 @@ public class PortalDataController {
     public ApiResponse<List<Map<String, Object>>> adminAccounts(@RequestParam(defaultValue = "all") String role) {
         if (role.equalsIgnoreCase("all")) return ApiResponse.ok(rows("""
                 select id, full_name as name, email, phone, role, username_code as farmer_code,
-                       null::text as employee_id, null::text as district, null::text as state,
-                       null::text as kyc_status, active, status, created_at
+                       username_code as employee_id, district, state, kyc_status, active, status, created_at
                 from users where active=true and upper(status)='ACTIVE' order by id desc limit 200
                 """));
         return ApiResponse.ok(rows("""
                 select id, full_name as name, email, phone, role, username_code as farmer_code,
-                       null::text as employee_id, null::text as district, null::text as state,
-                       null::text as kyc_status, active, status, created_at
+                       username_code as employee_id, district, state, kyc_status, active, status, created_at
                 from users where active=true and upper(status)='ACTIVE' and upper(role)=upper(?) order by id desc limit 200
                 """, role));
     }

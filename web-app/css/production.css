@@ -36,6 +36,16 @@
 .security-policy-form { margin-top: 12px; }
 .security-policy-confirmation { color: var(--ink); }
 .security-policy-form .auth-actions { justify-content: start; margin-top: 8px; }
+.portal-security-tabs { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.portal-security-tabs [aria-pressed="true"] { color:#fff; border-color:#14533f; background:#14533f; }
+.portal-security-action { display:grid; min-width:220px; gap:8px; }
+.portal-security-action output { display:block; max-width:42ch; padding:10px; border-radius:8px; color:#153f31; background:#fff3cf; overflow-wrap:anywhere; }
+.secure-security .portal-card { box-shadow:none; }
+.secure-security > .portal-stat-grid { margin:14px 0; }
+.secure-security > .portal-card { margin-bottom:14px; }
+.secure-security small { display:block; color:var(--muted); }
+.secure-security .portal-form { margin-top:12px; }
+.secure-security .portal-form output { grid-column:1/-1; display:block; padding:12px; border-radius:8px; background:#fff3cf; overflow-wrap:anywhere; }
 
 #registration form, #reviews article { display:grid; gap:12px; padding:16px 0; border-top:1px solid var(--border); }
 #registration label { display:grid; gap:5px; font-weight:600; }
