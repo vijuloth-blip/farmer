@@ -17,7 +17,7 @@ All responses use the consistent JSON envelope:
 * `POST /api/v1/admin/auth/login` — Admin login (blocks non-Admin roles with HTTP `403`).
 
 ## Public Market Feed
-* `GET /api/v1/market/rates?commodity=` — Returns APMC rates with dynamic `dataSource` (`DEMO_SAMPLE`, `OFFICER_ENTRY`, `ADMIN_SYNCED`, or `LIVE_AGMARKNET`).
+* `GET /api/v1/market/rates?commodity=` — Returns verified APMC rates with a recorded source (`UNVERIFIED`, `OFFICER_ENTRY`, `ADMIN_SYNCED`, or `LIVE_AGMARKNET`). No rate is shown until a source publishes it.
 
 ## Farmer Portal Endpoints (Role: `FARMER`)
 * `GET /api/v1/farmer/requirements` — Returns `countsByStatus` (single-source GROUP BY) and farmer's own rows.

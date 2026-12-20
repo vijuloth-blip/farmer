@@ -39,8 +39,6 @@ private fun SignedInPortal(role: Portal, signOut: () -> Unit) {
             }
         ) { padding ->
             Column(Modifier.padding(padding)) {
-                if (farmerTab in 1..3) Text("Preview · Example records only, changes are not saved.",
-                    modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.labelMedium)
                 when (farmerTab) {
                     0 -> FarmerHomeScreen(onSignOut = signOut)
                     1 -> FarmerCropsScreen(repo)

@@ -83,8 +83,9 @@ fun FarmerCropsScreen(repo: SmartKrishiRepository) {
     LazyColumn(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("My Crops & Plots", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateGreen)
-            Text("Lifecycle: Planned → Sown → Growing → Harvested → Sold → Archived (Locked)", fontSize = 11.sp, color = MutedText)
+            Text("Farm records saved to your account appear here.", fontSize = 12.sp, color = MutedText)
         }
+        if (repo.plots.isEmpty()) item { Text("No live crop records are available yet.", color = MutedText) }
         items(repo.plots) { p ->
             BentoCard {
                 Text("${p.name}: ${p.crop} (${p.acres} Ac)", fontWeight = FontWeight.Bold, color = SlateGreen)
@@ -101,8 +102,9 @@ fun FarmerExpensesScreen(repo: SmartKrishiRepository) {
     LazyColumn(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("Multi-Year ₹ Ledger", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateGreen)
-            Text("Bank-ready KCC records • Locked past problems reject direct edits (HTTP 403)", fontSize = 11.sp, color = MutedText)
+            Text("Expenses and revenue saved to your account appear here.", fontSize = 12.sp, color = MutedText)
         }
+        if (repo.transactions.isEmpty()) item { Text("No live financial records are available yet.", color = MutedText) }
         items(repo.transactions) { t ->
             BentoCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -126,8 +128,9 @@ fun FarmerMarketScreen(repo: SmartKrishiRepository) {
     LazyColumn(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("APMC & e-NAM Mandi Rates", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateGreen)
-            StatusBadge("DEMO_SAMPLE • Verify live AGMARKNET feed")
+            Text("Verified market prices will appear here when published by an authorized source.", fontSize = 12.sp, color = MutedText)
         }
+        if (repo.mandiRates.isEmpty()) item { Text("No verified market rates are available.", color = MutedText) }
         items(repo.mandiRates) { m ->
             BentoCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

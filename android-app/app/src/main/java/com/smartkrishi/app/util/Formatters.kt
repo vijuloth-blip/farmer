@@ -36,7 +36,7 @@ object Formatters {
         return "•••• ${raw.takeLast(4)}"
     }
 
-    /** CSPRNG temporary password generator (12–14 chars) for Admin Employee onboarding preview. */
+    /** CSPRNG temporary password generator (12–14 chars) for server-backed staff onboarding. */
     fun generateTempPassword(length: Int = 14): String {
         val n = length.coerceIn(12, 20)
         val pool = UPPER + LOWER + DIGITS + SYMS

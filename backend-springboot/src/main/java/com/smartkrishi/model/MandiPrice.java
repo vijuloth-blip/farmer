@@ -17,7 +17,7 @@ public class MandiPrice {
     private BigDecimal mspPrice;
     private BigDecimal trendDeltaPct = BigDecimal.ZERO;
     private LocalDate priceDate = LocalDate.now();
-    private String dataSource = "DEMO_SAMPLE";
+    private String dataSource = "UNVERIFIED";
     public Long getId() { return id; }
     public String getDistrict() { return district; } public void setDistrict(String v) { district = v; }
     public String getMandiName() { return mandiName; } public void setMandiName(String v) { mandiName = v; }

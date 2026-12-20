@@ -488,7 +488,7 @@ CREATE TABLE IF NOT EXISTS mandi_prices (
   msp_price        DECIMAL(10,2) NULL,
   trend_delta_pct  DECIMAL(6,2) NOT NULL DEFAULT 0.00,
   price_date       DATE NOT NULL,
-  data_source      VARCHAR(14) NOT NULL DEFAULT 'DEMO_SAMPLE',
+  data_source      VARCHAR(14) NOT NULL DEFAULT 'UNVERIFIED',
   updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

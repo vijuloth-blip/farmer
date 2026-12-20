@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun SessionGate(content: @Composable (Portal, () -> Unit) -> Unit) {
     val context = LocalContext.current.applicationContext
-    // Storage may be unavailable after backup/restore; fail closed, never fall into demo access.
+    // Storage may be unavailable after backup/restore; fail closed and require server sign-in.
     val prefs = remember(context) { runCatching { SecurePrefs(context) }.getOrNull() }
     if (prefs == null) {
         Text("Secure sign-in storage is unavailable. Reopen the app or contact support.",
@@ -83,9 +83,6 @@ internal fun SessionGate(content: @Composable (Portal, () -> Unit) -> Unit) {
     if (signedIn != null) {
         key(signedIn) {
             Column(Modifier.fillMaxSize()) {
-                if (signedIn != Portal.FARMER) Text("Preview tools · Sample data only. Changes are not saved.",
-                    modifier = Modifier.padding(12.dp),
-                    style = MaterialTheme.typography.labelMedium)
                 Box(Modifier.weight(1f).fillMaxWidth()) { content(signedIn, signOut) }
             }
         }

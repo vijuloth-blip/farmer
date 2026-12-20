@@ -27,7 +27,7 @@ async function submit(status, response) {
   vm.runInNewContext(source, {
     URL, location:new URL('https://local.invalid/'), fetch,
     document:{getElementById:field, querySelector:()=>({content:'/api/v1/'})},
-    window:{addEventListener() {}}
+    window:{location:{origin:'https://local.invalid'}, addEventListener() {}}
   });
   await new Promise(resolve=>setImmediate(resolve));
   field('portal').value = 'admin';

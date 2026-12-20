@@ -56,7 +56,7 @@ fun StatusBadge(text: String, onDark: Boolean = false) {
     val bg = when {
         onDark -> Color(0x3310B981)
         text.contains("CRITICAL", true) || text.contains("LOCK", true) || text.contains("OFF", true) -> AlertRedSoft
-        text.contains("PENDING", true) || text.contains("HIGH", true) || text.contains("DEMO", true) || text.contains("IRRIGATE", true) -> AmberSoft
+        text.contains("PENDING", true) || text.contains("HIGH", true) || text.contains("IRRIGATE", true) -> AmberSoft
         text.contains("REVIEW", true) || text.contains("SCHEDULE", true) || text.contains("BETA", true) -> InfoBlueSoft
         else -> EmeraldSoft
     }

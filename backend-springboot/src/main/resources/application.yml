@@ -59,14 +59,6 @@ smartkrishi:
     sms-gateway-key: ${SMS_GATEWAY_KEY:}
     captcha-secret: ${CAPTCHA_SECRET:}
     upload-dir: ${UPLOAD_STORAGE_DIR:./uploads}
-  seed:
-    # Demo rows must be explicitly enabled for a local fixture; never seed by default.
-    enabled: ${SEED_DEMO_DATA:false}
-    super-admin-email: ${SUPER_ADMIN_SEED_EMAIL:superadmin@smartkrishi.gov.in}
-    super-admin-pass: ${SUPER_ADMIN_SEED_PASS:}
-    district-admin-email: ${DISTRICT_ADMIN_SEED_EMAIL:kulkarni@smartkrishi.gov.in}
-    staff-default-pass: ${SEED_STAFF_DEFAULT_PASS:}
-
 management:
   endpoints:
     web:

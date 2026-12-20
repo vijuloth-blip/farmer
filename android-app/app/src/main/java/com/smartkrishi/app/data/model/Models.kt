@@ -106,7 +106,7 @@ data class MandiRateUi(
     val mspInr: Double?,
     val freightInr: Double,
     val trendPct: Double,
-    val dataSource: String = "DEMO_SAMPLE"
+    val dataSource: String = "UNVERIFIED"
 )
 
 data class RequirementUi(

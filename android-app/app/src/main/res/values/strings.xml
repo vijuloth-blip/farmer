@@ -12,5 +12,4 @@
     <string name="admin_portal">Admin Portal</string>
     <string name="security_tab">Security</string>
     <string name="sign_in">Sign In</string>
-    <string name="demo_data_notice">Demo Seed Data • Non-Production</string>
 </resources>

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
-/** Creates only explicitly configured admin accounts; it never seeds farmer/demo records. */
+/** Creates only administrator accounts explicitly configured by the operator. */
 @Component
 @Order(0)
 public class EnvironmentAdminProvisioner implements CommandLineRunner {
