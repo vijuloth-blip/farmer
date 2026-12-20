@@ -1,4 +1,8 @@
 spring:
+  # Authentication is handled by the app's database-backed JWT endpoints.
+  # Do not create Spring Boot's temporary in-memory user in production.
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/farmer}
     username: ${DB_USER:farmer_app}
