@@ -27,7 +27,13 @@
     const hardening = make("section", null, "portal-card");
     container.setAttribute("aria-labelledby", "admin-security-title");
     title.id = "admin-security-title";
-    container.replaceChildren(title, intro, status, stats, global, accounts, onboarding, hardening);
+    container.hidden = false;
+    const panels = make("div", null, "admin-split");
+    panels.append(accounts, onboarding);
+    container.replaceChildren(title, status, stats, panels, global, hardening);
+    title.hidden = true;
+    onboarding.append(make("h2","Generate employee credentials"));
+    buildOnboarding();
 
     function stat(label, value) {
       const box = make("article", null, "portal-stat-card");
@@ -69,8 +75,8 @@
         const page = apiData(u), allPage = apiData(a);
         users = list(page?.content);
         allUsers = list(allPage?.content);
-        threats = apiData(t) || {};
-        status.textContent = "Security settings loaded from the live server.";
+        threats = t.ok ? apiData(t) || {} : {};
+        status.textContent = t.ok ? "" : "Threat monitoring unavailable.";
         render();
       } catch (error) {
         if (!controller.signal.aborted && error.message !== "Session ended") {
@@ -169,8 +175,7 @@
       });
       accounts.append(tabs, make("div", null, "portal-table-wrap"));
       accounts.lastElementChild.append(accountsTable());
-      onboarding.replaceChildren(make("h2", "Generate employee credentials"));
-      buildOnboarding();
+
       hardening.replaceChildren(make("h2", "Threat monitoring"));
       const threatRows = list(threats.recentThreats).map(item => ({
         id: item.id, event: item.eventType, account: item.userId || item.usernameCode,

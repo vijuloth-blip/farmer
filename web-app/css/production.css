@@ -199,3 +199,23 @@
 
 .portal-live-badge.portal-offline { color:#93432a; border-color:#f1d5bd; background:#fff4e8; }
 .portal-live-badge.portal-offline .online-dot { background:#c87949; box-shadow:none; }
+.admin-editor,.admin-stack,.secure-security { display:grid; gap:14px; min-width:0; }
+.admin-card,.portal-content { grid-template-columns:minmax(0,1fr); }
+.admin-split > .admin-card > .admin-toolbar > button { width:auto; margin:0; }
+.portal-layout .btn { min-height:34px; padding:8px 13px; border-radius:9px; font-size:12px; }
+.portal-layout .portal-nav { justify-content:safe center; }
+.portal-content .admin-search { max-width:440px; }
+.portal-layout .portal-page-heading .page-title { font-size:clamp(21px,2vw,27px); }
+.portal-layout .portal-card { padding:16px; border-radius:12px; }
+.portal-layout .portal-stat-card { padding:15px; border-radius:12px; }
+.portal-layout .portal-stat-value { margin:4px 0; font-size:24px; }
+.portal-layout .portal-content { gap:14px; }
+.secure-security .portal-form { grid-template-columns:1fr; }
+.secure-security .portal-field { min-width:0; }
+.portal-layout .portal-table-wrap { min-width:0; }
+.portal-layout .portal-table th { white-space:nowrap; }
+.portal-layout .admin-advisory { grid-template-columns:1fr; }
+.portal-layout .portal-topbar-right { max-width:100%; }
+.portal-layout .portal-user-label { max-width:110px; }
+.portal-layout .portal-main { padding-inline:0; }
+@media(max-width:1150px) { .portal-layout .portal-nav { justify-content:flex-start; } }

@@ -314,5 +314,171 @@
     }
     root.replaceChildren(empty("Loading reports…"));await load();
   }
-  window.SmartKrishiAdminPages = Object.freeze({dashboard,directory,reports,advisoryForm});
+  async function operations(page, root, request, navigate, active) {
+    const get = path => data(request,path);
+    const split = (...children) => {
+      const grid=node("div",null,"admin-split");
+      grid.append(...children);
+      return grid;
+    };
+    const choices = values => [["","All"], ...Array.from(new Set(values.filter(Boolean))).sort().map(v=>[v,v])];
+    const notice = node("p","","portal-status");
+    notice.setAttribute("role","status");
+    const refresh = () => navigate(page);
+    function editor(fields, label, save) {
+      const form=node("form",null,"admin-editor");
+      for(const [key,title,type] of fields) {
+        const field=node("label",title,"portal-field");
+        const input=node(Array.isArray(type)?"select":type==="textarea"?"textarea":"input");
+        if(Array.isArray(type)) {
+          for(const [id,name] of type) {
+            const option=node("option",name);
+            option.value=id;
+            input.append(option);
+          }
+        } else if(type==="number") {
+          input.type="number"; input.min="0.01"; input.step="0.01";
+        }
+        input.required=true; input.name=key; input.maxLength=250;
+        field.append(input); form.append(field);
+      }
+      const submit=node("button",label,"btn btn-primary");
+      submit.type="submit"; form.append(submit);
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        const values=Object.fromEntries(new FormData(form));
+        if(!window.confirm((event.submitter.textContent||label)+"?"))return;
+        submit.disabled=true;
+        try { await save(values,event.submitter.value); if(active())refresh(); }
+        catch { notice.textContent="Could not save. Check the values and refresh before retrying."; }
+        finally { submit.disabled=false; }
+      };
+      return form;
+    }
+    function present(...nodes) {
+      if(active())root.replaceChildren(notice,...nodes);
+    }
+    function post(path,body) { return data(request,path,{method:"POST",data:body}); }
+    root.replaceChildren(empty("Loading…"));
+    try {
+      if(page==="past-audits") {
+        let index=0, filter="", year="";
+        const rows=[];
+        while(active()) {
+          const batch=await get("admin/past-audits?size=100&page="+index++);
+          rows.push(...batch);
+          if(batch.length<100)break;
+        }
+        const draw=()=>{
+          const visible=rows.filter(r=>(!filter||r.status===filter)&&(!year||r.created_at.startsWith(year)));
+          const detail=card("Final ledger decision",empty("Select a request to compare the locked and requested values."));
+          function review(row) {
+            detail.replaceChildren(node("h2",row.audit_code),node("strong",row.field_name),
+              stats([["Locked value",row.old_value],["Requested value",row.requested_value]]),
+              node("p",row.reason),status(row.status));
+            if(["APPROVED","REJECTED"].includes(row.status))return;
+            const form=editor([["note","Verification note","textarea"]],"Approve & update record",
+              (values,choice)=>post("admin/past-audits/"+row.id+"/"+(choice||"unlock"),values));
+            const reject=node("button","Reject with reason","btn btn-outline");
+            reject.type="submit"; reject.value="reject"; form.append(reject);
+            form.lastElementChild.previousElementSibling.disabled=row.target_table.toLowerCase()!=="past_problems"||row.field_name.toLowerCase()!=="recovered_inr";
+            detail.append(form);
+          }
+          present(toolbar(select("Year",choices(rows.map(r=>r.created_at.slice(0,4))),year,v=>{year=v;draw();}),
+            select("Status",choices(rows.map(r=>r.status)),filter,v=>{filter=v;draw();}),button("Print / save audit pack",()=>window.print(),true)),
+            stats([["Requests",visible.length],["Approved",visible.filter(r=>r.status==="APPROVED").length],
+            ["Awaiting decision",visible.filter(r=>!["APPROVED","REJECTED"].includes(r.status)).length],["Rejected",visible.filter(r=>r.status==="REJECTED").length]]),
+            split(card("Locked record unlock queue",table(["Request","Farmer ID","Field","Change","Status"],visible,r=>[r.audit_code,r.farmer_id,r.field_name,r.old_value+" → "+r.requested_value,status(r.status)],r=>button("Review",()=>review(r)))),detail));
+        };
+        draw();
+      } else if(page==="requirements") {
+        const [overview,accounts]=await Promise.all([get("admin/overview"),get("admin/accounts")]);
+        const officers=accounts.filter(r=>["FIELD_OFFICER","AGRONOMIST"].includes(r.role)).map(r=>[r.id,r.name||r.employee_id]);
+        const advisory=card("Publish district advisory",advisoryForm(request,overview.districts));
+        const panel=card("Review requirement",empty("Choose a request to approve or assign."));
+        let priority="",village="";
+        function review(row) {
+          const path="admin/requests/"+row.id+"/decision";
+          panel.replaceChildren(node("h2",row.title),node("p",row.farmer_name),status(row.status));
+          if(["APPROVED","RESOLVED","REJECTED","CLOSED","FULFILLED"].includes(row.status))return;
+          const note=["reason","Office response","textarea"];
+          panel.append(editor([note],"Approve request",v=>post(path,{...v,status:row.status,action:"APPROVE"})));
+          if(officers.length)panel.append(editor([["officer","Assign to",officers],note],"Assign officer",v=>post(path,{...v,status:row.status,action:"ASSIGN"})));
+          else panel.append(empty("No active field officers or agronomists."));
+        }
+        const draw=()=>{
+          const rows=overview.requests.filter(r=>(!priority||r.priority===priority)&&(!village||r.village===village));
+          const stack=node("div",null,"admin-stack");
+          stack.append(panel,advisory);
+          present(toolbar(button("Past edits",()=>navigate("past-audits")),button("Future forecasts",()=>navigate("future-plan")),
+            select("Village",choices(overview.requests.map(r=>r.village)),village,v=>{village=v;draw();}),
+            select("Priority",choices(overview.requests.map(r=>r.priority)),priority,v=>{priority=v;draw();})),
+            split(card("Present requirements · latest 100",table(["Farmer","Village","Requirement","Value","Priority","Status"],rows,
+              r=>[r.farmer_name,r.village,r.title,money(r.est_cost_inr),status(r.priority),status(r.status)],r=>button("Review",()=>review(r)))),stack));
+        };
+        draw();
+      } else if(page==="future-plan") {
+        const [plan,overview]=await Promise.all([get("admin/future-plan"),get("admin/overview")]);
+        const {goals,storage,advisories}=plan;
+        const noticeForm=advisoryForm(request,overview.districts,refresh);
+        function draw(cycle="") {
+          const rows=goals.filter(r=>!cycle||cycle===r.target_season+" "+r.target_year);
+          const hubs=card("Cold storage allocation",table(["Hub","Booked (qtl)","Capacity (qtl)"],storage,r=>[r.facility_name,r.booked_qtl,r.total_capacity_qtl]));
+          if(storage.length)hubs.append(editor([["hub","Facility",storage.map(r=>[r.id,r.facility_name])],["capacity","New capacity (qtl)","number"],["reason","Reason"]],"Increase capacity",v=>post("admin/hubs/"+v.hub+"/capacity",v)));
+          const stack=node("div",null,"admin-stack");
+          stack.append(hubs,card("Publish seasonal advisory",noticeForm));
+          present(toolbar(select("Planning cycle",choices(goals.map(r=>r.target_season+" "+r.target_year)),cycle,draw)),
+            stats([["Planned area",sum(rows,"acreage")+" ac"],["Input budget",money(sum(rows,"planned_input_cost_inr"))],["Storage booked",sum(storage,"booked_qtl")+" qtl"],["Active advisories",overview.activeAdvisories]]),
+            split(card("Crop & input demand forecast",chart(rows,r=>r.crop_name+" · acres",r=>amount(r.acreage)),
+              table(["Crop","Season","Farmers","Yield (qtl)","Input cost"],rows,r=>[r.crop_name,r.target_season+" "+r.target_year,r.farmer_count,r.projected_yield_qtl,money(r.planned_input_cost_inr)]),
+              node("h2","Seasonal advisories"),table(["Category","Crop","District","Status"],advisories,r=>[r.category,r.crop,r.district,status(r.status)])),stack));
+        }
+        draw();
+      } else if(page==="market") {
+        const [rates,benchmarks]=await Promise.all([get("market/rates"),get("admin/benchmarks")]);
+        function draw(term="") {
+          const rows=rates.filter(r=>[r.market,r.district,r.commodity].join(" ").toLowerCase().includes(term.toLowerCase()));
+          present(toolbar(searchField("Market, district or crop",term,draw)),
+            stats([["Markets",new Set(rows.map(r=>r.market)).size],["Recorded arrivals",sum(rows,"arrivals_qtl")+" qtl"],["Below reported MSP",rows.filter(r=>r.msp_price>r.modal_price).length],["Seasonal benchmarks",benchmarks.length]]),
+            split(card("APMC rate control · latest 200",table(["Market","Commodity","Modal ₹/qtl","Reported MSP","Source","Date"],rows,r=>[r.market,r.commodity,money(r.modal_price),r.msp_price==null?"—":money(r.msp_price),r.source_name,date(r.price_date)])),
+              card("Seasonal MSP benchmark",editor([["commodity","Commodity"],["season","Season and year"],["price","MSP (₹/qtl)","number"],["reason","Source or reason"]],"Save benchmark",v=>post("admin/benchmarks",v)),
+                table(["Crop","Season","MSP"],benchmarks,r=>[r.commodity,r.season,money(r.price)]))));
+        }
+        draw();
+      } else if(page==="roles-logs") {
+        const [accounts,logs]=await Promise.all([get("admin/accounts"),get("admin/audit-logs?size=100")]);
+        const staff=accounts.filter(r=>r.role!=="FARMER");
+        const events=logs.content;
+        let role="",term="";
+        function draw() {
+          const rows=events.filter(r=>(!role||r.actorRole===role)&&[r.actorName,r.action,r.entityId].join(" ").toLowerCase().includes(term.toLowerCase()));
+          const headers=["Time","Actor","Role","Action","Entity","Masked IP"];
+          const values=r=>[new Date(r.createdAt).toLocaleString("en-IN"),r.actorName,r.actorRole,r.action,r.entityId,r.ipAddress];
+          async function download(){
+            try {
+              await post("admin/exports",{kind:"AUDIT",format:"CSV",scope:role||"All roles"});
+              csvDownload("audit.csv",[headers,...rows.map(values)]);
+            } catch {notice.textContent="Audit export failed.";}
+          }
+          present(toolbar(searchField("Actor, action, entity",term,v=>{term=v;draw();}),select("Role",choices(events.map(r=>r.actorRole)),role,v=>{role=v;draw();}),
+            button("Export audit CSV",download),button("+ Add staff",()=>navigate("security"),true)),
+            split(card("Audit trail · latest 100",table(headers,rows,values)),
+              card("Active staff · recent accounts",table(["Name","Role","District"],staff,r=>[r.name||r.employee_id,r.role,r.district]),button("Manage access",()=>navigate("security")))));
+        }
+        draw();
+      } else {
+        const [overview,policy]=await Promise.all([get("admin/overview"),get("admin/security/global-policy")]);
+        const profile=overview.profile;
+        const identity=node("dl",null,"portal-profile-grid");
+        for(const key of ["name","role","email","phone"])identity.append(node("dt",key.toUpperCase()),node("dd",profile[key]||"—"));
+        const settings=[["Staff 2FA",policy.globalStaff2fa],["Farmer 2FA",policy.globalFarmer2fa],["IP guard",policy.ipGuardEnabled],["Session timeout (minutes)",policy.sessionTimeoutMin],["Failed login limit",policy.maxFailedLogins]];
+        present(split(card("Administrator identity",identity,button("View activity",()=>navigate("roles-logs")),node("h2","Regional units"),node("p","Indian rupees · Quintals · Acres")),
+          card("Global security policy",table(["Control","Setting"],settings,r=>[r[0],typeof r[1]==="boolean"?(r[1]?"Enabled":"Disabled"):r[1]]),button("Security settings",()=>navigate("security"),true),
+          button("Export policy CSV",()=>csvDownload("security-policy.csv",settings)))));
+      }
+    } catch(error) {
+      if(active()){errorMessage(root,error);root.append(button("Retry",refresh));}
+    }
+  }
+  window.SmartKrishiAdminPages = Object.freeze({operations,dashboard,directory,reports,advisoryForm});
 })();
