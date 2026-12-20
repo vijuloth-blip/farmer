@@ -27,7 +27,7 @@ android {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             val apiBaseUrl = providers.gradleProperty("smartKrishiApiBaseUrl").orNull
-                ?: "https://farmer-api.onrender.com/api/v1/"
+                ?: "https://farmer-api-90h0.onrender.com/api/v1/"
             buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         }
         // Install alongside the existing app. Never use this certificate for distribution.
