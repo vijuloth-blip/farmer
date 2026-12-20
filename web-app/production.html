@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="smart-krishi-api" content="/api/v1/" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <title>Sign in · Smart Krishi</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/production.css" />
+  <script defer src="js/admin-security.js"></script>
+  <script defer src="js/production.js"></script>
+</head>
+<body class="secure-web">
+  <main class="secure-main">
+    <section id="sign-in" class="auth-card secure-card" aria-labelledby="sign-in-title">
+      <header class="auth-hero farmer-hero">
+        <p class="secure-eyebrow">SMART KRISHI · ಸ್ಮಾರ್ಟ್ ಕೃಷಿ</p>
+        <h1 class="auth-hero-title">Your farm and work, in one place.</h1>
+        <p class="auth-hero-sub">Sign in to access the portal your account is approved for.</p>
+      </header>
+      <section class="auth-form">
+        <h2 id="sign-in-title" class="page-title">Sign in to Smart Krishi</h2>
+        <p class="page-sub">Use your existing account. Sign-in details are sent only to the configured Smart Krishi server.</p>
+        <form id="login-form" novalidate>
+          <fieldset id="login-fields" disabled>
+            <div class="field">
+              <label class="label" for="portal">Portal</label>
+              <select class="select" id="portal">
+                <option value="farmer">Farmer</option>
+                <option value="employee">Employee</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="identifier">Mobile number, email, or account ID</label>
+              <input class="input" id="identifier" maxlength="254" autocomplete="username" required />
+            </div>
+            <div class="field">
+              <label class="label" for="password">Password</label>
+              <input class="input" id="password" type="password" maxlength="256" autocomplete="current-password" required />
+            </div>
+            <div class="field" id="math-field" hidden>
+              <label class="label" id="math-label" for="math-answer">Security check</label>
+              <input class="input" id="math-answer" inputmode="numeric" maxlength="2" autocomplete="off" />
+              <button class="btn" id="reload-question" type="button">New question</button>
+            </div>
+            <button type="submit" id="submit-login" class="btn btn-primary">Sign in</button>
+          </fieldset>
+        </form>
+        <details class="secure-registration" id="registration">
+          <summary>Farmer registration</summary>
+          <p id="registration-info">Checking registration availability…</p>
+          <form id="apply" hidden autocomplete="off">
+            <label>Full name<input class="input" name="fullName" required maxlength="100"></label>
+            <label>Mobile number (+91)<input class="input" name="mobile" required type="tel" maxlength="16"></label>
+            <label>State<input class="input" name="state" required maxlength="100"></label>
+            <label>District<input class="input" name="district" required maxlength="100"></label>
+            <label><span id="request-question">Loading question…</span>
+              <input class="input" name="mathAnswer" inputmode="numeric" required maxlength="2"></label>
+            <button class="btn btn-outline" type="button" id="new-request-question">New question</button>
+            <button class="btn btn-primary" type="submit">Request verification</button>
+          </form>
+          <details id="activation" hidden>
+            <summary>I have an activation code</summary>
+            <form id="enroll" autocomplete="off">
+              <label>Private handover code<input class="input" type="password" name="activationCode" required maxlength="32"></label>
+              <button class="btn btn-outline">Set up authenticator</button>
+            </form>
+            <form id="activate" hidden autocomplete="off">
+              <p>Add this private setup key in your authenticator app as a time-based account. Never share it.</p>
+              <code id="setup-key"></code>
+              <label>Authenticator code<input name="otp" class="input" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label>
+              <label>Choose a password (12 characters or more)<input name="password" type="password" class="input" minlength="12" autocomplete="new-password" required></label>
+              <button class="btn btn-primary">Activate my account</button>
+            </form>
+          </details>
+          <p id="registration-status" role="status"></p>
+        </details>
+        <p id="login-status" class="secure-status" role="status" aria-live="polite"></p>
+        <noscript><p>JavaScript is required to sign in.</p></noscript>
+      </section>
+    </section>
+    <section id="portal-view" class="portal-layout" aria-labelledby="portal-title" hidden>
+      <aside class="portal-sidebar">
+        <a class="portal-brand" href="#portal-home" aria-label="Smart Krishi home"><span class="portal-mark">SK</span><span>SMART KRISHI<small id="portal-role-label">Farm management</small></span></a>
+        <p class="portal-nav-label">WORKSPACE</p>
+        <nav id="portal-nav" class="portal-nav" aria-label="Portal menus"></nav>
+        <div class="portal-sidebar-bottom"><span class="online-dot"></span> Secure session active</div>
+      </aside>
+      <div class="portal-main-wrap">
+        <header class="portal-topbar">
+          <div class="portal-mobile-brand"><span class="portal-mark">SK</span><span>SMART KRISHI</span></div>
+          <div class="portal-topbar-right"><span id="portal-user-label" class="portal-user-label"></span><button id="sign-out" class="btn btn-outline" type="button">Sign out</button></div>
+        </header>
+        <main class="portal-main">
+          <div class="portal-page-heading"><div><p class="secure-eyebrow" id="portal-eyebrow">FARM OPERATIONS</p><h1 id="portal-title" class="page-title" tabindex="-1"></h1><p id="portal-page-subtitle" class="page-sub"></p></div><span class="portal-live-badge"><span class="online-dot"></span> CONNECTED SERVER DATA</span></div>
+          <p id="portal-status" class="portal-status" role="status" aria-live="polite"></p>
+          <div id="portal-content" class="portal-content"></div>
+          <section id="reviews" hidden>
+            <h2>Farmer registration requests</h2>
+            <p>Check the applicant’s identity, district and control of the registered phone in person. Give the private code directly to the verified farmer.</p>
+            <button id="refresh-reviews" class="btn btn-outline">Refresh applications</button>
+            <div id="review-list"></div>
+          </section>
+          <section id="admin-security" class="secure-security" hidden></section>
+        </main>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

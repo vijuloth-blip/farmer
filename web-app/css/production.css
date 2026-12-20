@@ -1,0 +1,48 @@
+.secure-web [hidden] { display: none !important; }
+.secure-main {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 4vw, 28px);
+}
+.secure-card .auth-hero { justify-content: center; }
+.secure-main .auth-hero-title { font-size: clamp(24px, 4vw, 38px); }
+.secure-main .auth-hero-sub { max-width: 32ch; }
+.secure-eyebrow { font-weight: 800; letter-spacing: .08em; margin: 0 0 14px; }
+.secure-main .page-sub { margin: 8px 0 16px; }
+.secure-main fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
+.secure-main select, .secure-main input { min-height: 42px; }
+.secure-main .btn { min-height: 42px; }
+.secure-main .btn:focus-visible,
+.secure-main summary:focus-visible { outline: 2px solid var(--emerald); outline-offset: 3px; }
+.secure-registration { margin-top: 18px; }
+.secure-registration summary { cursor: pointer; color: var(--emerald-ink); font-weight: 700; }
+.secure-status { min-height: 1.4em; color: var(--muted); overflow-wrap: anywhere; }
+.secure-portal { width: min(100%, 780px); padding: clamp(16px, 4vw, 32px); }
+.secure-portal-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
+.secure-request-list { padding-inline-start: 24px; overflow-wrap: anywhere; }
+.secure-request-list li { margin: 8px 0; }
+@media (max-width: 430px) {
+  .secure-card .auth-hero { padding: 20px 16px; }
+}
+
+.secure-security { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 12px; }
+.security-policy-list { display: grid; gap: 10px; list-style: none; padding: 0; }
+.security-policy-row {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  padding: 10px; background: var(--sage-canvas); border-radius: 10px;
+}
+.security-policy-value { color: var(--muted); }
+.security-policy-form { margin-top: 12px; }
+.security-policy-confirmation { color: var(--ink); }
+.security-policy-form .auth-actions { justify-content: start; margin-top: 8px; }
+
+#registration form, #reviews article { display:grid; gap:12px; padding:16px 0; border-top:1px solid var(--border); }
+#registration label { display:grid; gap:5px; font-weight:600; }
+#registration summary { padding-block:12px; }
+#registration input { width:100%; min-width:0; }
+#reviews article { margin-top:16px; }
+#reviews input[type=checkbox] { vertical-align:middle; min-height:20px; }
+#reviews, #registration { overflow-wrap:anywhere; }
+#setup-key, #reviews output { padding:12px; background:#fff3cf; color:#163f31; }
+.secure-main .auth-form, .secure-main .secure-card { min-width:0; }

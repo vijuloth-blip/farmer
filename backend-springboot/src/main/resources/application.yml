@@ -1,0 +1,78 @@
+server:
+  port: ${PORT:8080}
+  servlet:
+    context-path: /
+  error:
+    include-message: never
+    include-stacktrace: never
+
+spring:
+  application:
+    name: smart-krishi-platform
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc.time_zone: Asia/Kolkata
+
+smartkrishi:
+  admin-bootstrap:
+    enabled: ${ADMIN_BOOTSTRAP_ENABLED:false}
+    super-admin-email: ${SUPER_ADMIN_SEED_EMAIL:}
+    super-admin-password: ${SUPER_ADMIN_SEED_PASS:}
+    super-admin-name: ${SUPER_ADMIN_SEED_NAME:}
+    super-admin-phone: ${SUPER_ADMIN_SEED_PHONE:}
+    admin-email: ${SMARTKRISHKI_ADMIN_EMAIL:}
+    admin-password: ${SMARTKRISHKI_ADMIN_PASSWORD:}
+    admin-name: ${SMARTKRISHKI_ADMIN_NAME:}
+    admin-phone: ${SMARTKRISHKI_ADMIN_PHONE:}
+  registration:
+    enabled: ${SMARTKRISHI_REGISTRATION_ENABLED:false}
+    in-person: ${SMARTKRISHI_REGISTRATION_IN_PERSON:false}
+  jwt:
+    secret: ${JWT_SECRET:dev-only-change-this-256-bit-secret-key-for-smart-krishi-2026}
+    expiry-minutes: ${JWT_EXPIRY_MIN:480}
+    step-up-expiry-minutes: 5
+  mfa:
+    encryption-key: ${MFA_ENCRYPTION_KEY:dev-only-32-byte-aes-gcm-key-012}
+  backup:
+    encryption-key: ${BACKUP_ENCRYPTION_KEY:dev-only-backup-key-change-prod}
+    bucket-uri: ${BACKUP_BUCKET_URI:file:./backups}
+  security:
+    cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8080,http://localhost:3000,http://127.0.0.1:8080}
+    default-session-timeout-min: 30
+    default-max-failed-logins: 5
+    default-lockout-min: 30
+    staff-pwd-rotation-days: 90
+  integrations:
+    otp-provider: ${OTP_PROVIDER:DISABLED}
+    agristack-mode: ${AGRISTACK_MODE:DISABLED}
+    translate-provider: ${TRANSLATE_PROVIDER:DISABLED}
+    agmarknet-api-key: ${AGMARKNET_API_KEY:}
+    sms-gateway-key: ${SMS_GATEWAY_KEY:}
+    captcha-secret: ${CAPTCHA_SECRET:}
+    upload-dir: ${UPLOAD_STORAGE_DIR:./uploads}
+  seed:
+    # Demo rows must be explicitly enabled for a local fixture; never seed by default.
+    enabled: ${SEED_DEMO_DATA:false}
+    super-admin-email: ${SUPER_ADMIN_SEED_EMAIL:superadmin@smartkrishi.gov.in}
+    super-admin-pass: ${SUPER_ADMIN_SEED_PASS:}
+    district-admin-email: ${DISTRICT_ADMIN_SEED_EMAIL:kulkarni@smartkrishi.gov.in}
+    staff-default-pass: ${SEED_STAFF_DEFAULT_PASS:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

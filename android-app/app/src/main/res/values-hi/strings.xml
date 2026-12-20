@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">स्मार्ट कृषि</string>
+    <string name="brand_kn">ಸ್ಮಾರ್ಟ್ ಕೃಷಿ</string>
+    <string name="nav_home">होम</string>
+    <string name="nav_crops">फसलें</string>
+    <string name="nav_expenses">खर्च</string>
+    <string name="nav_market">बाज़ार</string>
+    <string name="nav_profile">प्रोफ़ाइल</string>
+    <string name="farmer_portal">किसान पोर्टल</string>
+    <string name="employee_portal">कर्मचारी पोर्टल</string>
+    <string name="admin_portal">प्रशासन पोर्टल</string>
+    <string name="security_tab">सुरक्षा</string>
+    <string name="sign_in">साइन इन</string>
+    <string name="demo_data_notice">डेमो डेटा • गैर-उत्पादन</string>
+</resources>

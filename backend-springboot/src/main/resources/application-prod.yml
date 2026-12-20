@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/smart_krishi?useSSL=true&serverTimezone=Asia/Kolkata}
+    username: ${DB_USER:sk_app_user}
+    password: ${DB_PASS}
+  jpa:
+    hibernate:
+      ddl-auto: validate

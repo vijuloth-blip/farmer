@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ಸ್ಮಾರ್ಟ್ ಕೃಷಿ</string>
+    <string name="brand_kn">ಸ್ಮಾರ್ಟ್ ಕೃಷಿ</string>
+    <string name="nav_home">ಮುಖಪುಟ</string>
+    <string name="nav_crops">ಬೆಳೆಗಳು</string>
+    <string name="nav_expenses">ವೆಚ್ಚ</string>
+    <string name="nav_market">ಮಾರುಕಟ್ಟೆ</string>
+    <string name="nav_profile">ಪ್ರೊಫೈಲ್</string>
+    <string name="farmer_portal">ರೈತ ಪೋರ್ಟಲ್</string>
+    <string name="employee_portal">ಸಿಬ್ಬಂದಿ ಪೋರ್ಟಲ್</string>
+    <string name="admin_portal">ಆಡಳಿತ ಪೋರ್ಟಲ್</string>
+    <string name="security_tab">ಭದ್ರತೆ</string>
+    <string name="sign_in">ಸೈನ್ ಇನ್</string>
+    <string name="demo_data_notice">ಡೆಮೊ ಮಾದರಿ ಡೇಟಾ</string>
+</resources>

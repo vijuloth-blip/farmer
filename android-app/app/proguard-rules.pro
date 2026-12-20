@@ -1,0 +1,2 @@
+-keep class com.smartkrishi.app.data.model.** { *; }
+-dontwarn okhttp3.**
