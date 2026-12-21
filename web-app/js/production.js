@@ -26,8 +26,6 @@
   let sessionRequests = null;
   let unmountAdminSecurity = null;
   let loginPending = false;
-  let question = null;
-  let questionSeq = 0;
 
   function configuredApi() {
     if (location.protocol !== "https:" && !(location.protocol === "http:" && isLocal)) {
@@ -61,31 +59,6 @@
     const contentType = response.headers.get("content-type") || "";
     const body = contentType.includes("application/json") ? await response.json() : null;
     return { status: response.status, ok: response.ok && body?.success === true, body };
-  }
-
-  async function refreshQuestion({ keepMessage = false } = {}) {
-    const sequence = ++questionSeq;
-    question = null;
-    el("math-answer").value = "";
-    const active = !session;
-    el("math-field").hidden = !active;
-    el("math-answer").disabled = active;
-    if (!active) return;
-    el("math-label").textContent = "Loading security question…";
-    try {
-      const result = await request("auth/login-question");
-      const q = result.body?.data;
-      if (sequence !== questionSeq || session) return;
-      if (!result.ok || typeof q?.id !== "string" || !Number.isInteger(q.left) || !Number.isInteger(q.right))
-        throw new Error("Question unavailable");
-      question = q;
-      el("math-label").textContent = `Security check: ${q.left} + ${q.right} = ?`;
-      el("math-answer").disabled = false;
-    } catch {
-      if (sequence !== questionSeq || session) return;
-      el("math-label").textContent = "Security question unavailable. Try New question.";
-      if (!keepMessage) el("login-status").textContent = "";
-    }
   }
 
   function clearOtp() {
