@@ -32,6 +32,10 @@
     panels.append(accounts, onboarding);
     container.replaceChildren(title, status, stats, panels, global, hardening);
     title.hidden = true;
+    stats.append(...["Staff 2FA","Farmer 2FA","Password resets","Security threats"].map(label=>stat(label,"—")));
+    accounts.append(make("h2","Staff and farmer access"),make("p","Retrieving account records…","admin-empty"));
+    global.append(make("h2","Global security policy"));
+    hardening.append(make("h2","Threat monitoring"));
     onboarding.append(make("h2","Generate employee credentials"));
     buildOnboarding();
 
@@ -59,16 +63,16 @@
         method: "PATCH", data: { ...patch, reason }, signal: controller.signal,
       });
     }
-    async function refresh() {
+    async function refresh(force = false) {
       if (busy || controller.signal.aborted) return;
       busy = true;
       status.textContent = "Loading live security records…";
       try {
         const [p, u, a, t] = await Promise.all([
-          request("admin/security/global-policy", { signal: controller.signal }),
-          request(`admin/security/users?role=${encodeURIComponent(filter)}&page=0&size=100`, { signal: controller.signal }),
-          request("admin/security/users?role=all&page=0&size=100", { signal: controller.signal }),
-          request("admin/security/threats", { signal: controller.signal }),
+          request("admin/security/global-policy", { signal: controller.signal, force }),
+          request(`admin/security/users?role=${encodeURIComponent(filter)}&page=0&size=100`, { signal: controller.signal, force }),
+          request("admin/security/users?role=all&page=0&size=100", { signal: controller.signal, force }),
+          request("admin/security/threats", { signal: controller.signal, force }).catch(()=>({ok:false})),
         ]);
         if (controller.signal.aborted) return;
         policy = apiData(p);
@@ -243,7 +247,7 @@
       onboarding.append(form);
     }
     const refreshButton = make("button", "Refresh server security data", "btn btn-outline");
-    refreshButton.type = "button"; refreshButton.addEventListener("click", () => void refresh());
+    refreshButton.type = "button"; refreshButton.addEventListener("click", () => void refresh(true));
     title.after(refreshButton);
     void refresh();
     return () => { controller.abort(); container.hidden = true; container.replaceChildren(); };

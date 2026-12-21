@@ -219,3 +219,27 @@
 .portal-layout .portal-user-label { max-width:110px; }
 .portal-layout .portal-main { padding-inline:0; }
 @media(max-width:1150px) { .portal-layout .portal-nav { justify-content:flex-start; } }
+
+/* Keep menu geometry independent of the selected page and its table widths. */
+html { scrollbar-gutter:stable; }
+.portal-layout,.portal-main-wrap,.portal-main,.portal-content { width:100%; min-width:0; max-width:100%; box-sizing:border-box; }
+.portal-main-wrap { max-width:1500px; }
+.portal-topbar { display:grid; grid-template-columns:auto minmax(0,1fr) auto; }
+.portal-nav { width:100%; justify-content:flex-start; scrollbar-width:thin; }
+.portal-topbar-right { gap:6px; }
+.portal-topbar-right .btn { white-space:nowrap; }
+.portal-layout .portal-table-wrap { max-width:100%; }
+.menu-skeleton { display:grid; gap:10px; padding:5px 0 12px; }
+.menu-skeleton span { display:block; height:13px; background:#e7eee9; border-radius:6px; }
+.menu-skeleton span:nth-child(2) { width:79%; }
+.menu-skeleton span:nth-child(3) { width:58%; }
+#settings-button[aria-current="page"] { background:#14533f; color:white; }
+@media(max-width:1350px) {
+  .portal-topbar { grid-template-columns:minmax(0,1fr) auto; }
+  .portal-nav { grid-row:2; grid-column:1/-1; }
+}
+@media(max-width:560px) {
+  .portal-topbar { grid-template-columns:1fr; }
+  .portal-topbar-right { grid-row:2; flex-wrap:wrap; }
+  .portal-nav { grid-row:3; }
+}

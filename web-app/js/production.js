@@ -56,7 +56,7 @@
       cache: "no-store",
       redirect: "error",
       referrerPolicy: "no-referrer",
-      signal,
+      signal: signal || AbortSignal.timeout(90000),
     });
     const contentType = response.headers.get("content-type") || "";
     const body = contentType.includes("application/json") ? await response.json() : null;
@@ -194,41 +194,119 @@
   function itemsCards(items,titleFn,detailFn){if(!items.length)return empty("No records saved yet","Saved information will appear here when available.");const wrap=elNode("div",null,"portal-list-cards");items.forEach(x=>{const c=elNode("article",null,"portal-list-card");c.append(elNode("strong",titleFn(x)),elNode("p",detailFn(x)));wrap.append(c);});return wrap;}
   function roleMenuKey(role){return roles[role]==="Farmer"?"FARMER":roles[role]==="Employee"?"EMPLOYEE":"ADMIN";}
   function buildPortalNav(role){const nav=el("portal-nav");nav.replaceChildren();const key=roleMenuKey(role);portalMenus[key].forEach(([page,icon,label])=>{const b=elNode("button",null,"portal-nav-button");b.type="button";b.dataset.page=page;b.setAttribute("aria-current",page==="overview"?"page":"false");b.append(elNode("span",icon,"portal-nav-icon"),elNode("span",label));b.addEventListener("click",()=>void renderPage(page));nav.append(b);});el("portal-role-label").textContent=key==="FARMER"?"Farmer workspace":key==="EMPLOYEE"?"Field staff workspace":"Admin Command Portal";el("portal-eyebrow").textContent=key==="ADMIN"?"DISTRICT COMMAND & GOVERNANCE":"FARM OPERATIONS";el("settings-button").hidden=key!=="ADMIN";}
-  async function loadPortalData(){const current=session;if(!current)return;const endpoint=roleMenuKey(current.role)==="FARMER"?"farmer/overview":roleMenuKey(current.role)==="EMPLOYEE"?"employee/overview":"admin/overview";el("portal-user-label").textContent=current.role.replaceAll("_"," ");el("portal-status").textContent="Loading account data…";try{const res=await request(endpoint,{token:current.token});if(session!==current)return;if(res.status===401||res.status===403){signOut("Your session ended. Please sign in again.");return;}if(!res.ok||!res.body?.data)throw new Error();portalData=res.body.data;portalDataLoaded=true;el("portal-user-label").textContent=portalData.profile?.name||portalData.profile?.email||current.role.replaceAll("_"," ");el("portal-status").textContent="Live account data loaded.";await renderPage(activePage);}catch{if(session===current){el("portal-user-label").textContent=current.role.replaceAll("_"," ");el("portal-status").textContent="Could not load account data. Refresh the page or try again.";el("portal-content").replaceChildren(empty("Account data unavailable","The server could not load this portal’s saved records."));}}}
+  async function loadPortalData() {
+    const account=session;
+    if(!account)return;
+    portalDataLoaded=false;
+    await renderPage(activePage);
+  }
   function renderOverview(){const c=el("portal-content");c.replaceChildren();if(roleMenuKey(session.role)==="FARMER"){const d=portalData,area=listOf(d.farms).reduce((n,x)=>n+Number(x.acres||0),0),active=listOf(d.crops).filter(x=>!x.historical_entry);const stats=elNode("div",null,"portal-stat-grid");stats.append(stat("Total Farm Area",`${area.toFixed(2)} acres`,`${listOf(d.farms).length} saved plots`),stat("Active Crops",active.length),stat("Recorded Revenue",money(d.totalRevenue)),stat("Recorded Expenses",money(d.totalExpenses)),stat("Net Profit",money(d.netProfit)));c.append(stats);const row=elNode("div",null,"portal-content-grid");row.append(cardSection("Active Crops",[gridTable(["Crop","Season","Area","Stage","Status"],active,x=>[x.crop_name,x.season,`${x.acres||0} ac`,x.growth_stage||"—",x.status||"—"])]),cardSection("Published Guidance",[itemsCards(listOf(d.advisories).slice(0,4),x=>x.title,x=>`${x.category||"Advisory"} · ${x.crop||"All crops"} · ${x.message||""}`)]));c.append(row,cardSection("Recent Requirements",[gridTable(["Request","Category","Status","Submitted"],listOf(d.requests).slice(0,6),x=>[x.title,x.category,x.status,date(x.created_at)])]));return;}
     if(roleMenuKey(session.role)==="EMPLOYEE"){const d=portalData,p=d.profile||{},s=elNode("div",null,"portal-stat-grid");s.append(stat("Assigned Requests",listOf(d.tasks).length),stat("Staff Role",p.role||session.role),stat("District",p.district||"Not assigned"));c.append(s,cardSection("Assigned Work",[gridTable(["Farmer","District","Request","Priority","Status"],listOf(d.tasks),x=>[x.farmer_name,x.farmer_district,x.title,x.priority,x.status],"No requests are currently assigned to your account.")]));return;}
     const counts=listOf(portalData.roleCounts),total=counts.reduce((n,x)=>n+Number(x.total||0),0),count=r=>Number(counts.find(x=>x.role===r)?.total||0),s=elNode("div",null,"portal-stat-grid");s.append(stat("Registered Accounts",total,"Current server records"),stat("Farmers",count("FARMER")),stat("Employees",counts.filter(x=>!["FARMER","ADMIN","SUPER_ADMIN","DISTRICT_ADMIN"].includes(x.role)).reduce((n,x)=>n+Number(x.total||0),0)),stat("Open Requests",portalData.pendingRequests||0));c.append(s,cardSection("Recent Platform Activity",[gridTable(["Person","Action","Details","Time"],listOf(portalData.activity).slice(0,12),x=>[x.user_name,x.action_type,x.description,date(x.created_at)],"No activity records are available.")]),cardSection("Farmer Request Queue",[gridTable(["Farmer","District","Request","Priority","Status"],listOf(portalData.requests).slice(0,8),x=>[x.farmer_name,x.farmer_district,x.title,x.priority,x.status])]));}
-  async function renderPage(page){if(!session)return;const sequence=++pageRenderSequence;activePage=page;const admin=roleMenuKey(session.role)==="ADMIN";el("portal-title").textContent=page==="overview"&&admin?"District Command Dashboard":pageInfo[page]?.[0]||"Portal";el("portal-page-subtitle").textContent=pageInfo[page]?.[1]||"";el("portal-status").textContent="";el("portal-nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));const c=el("portal-content");c.replaceChildren();
+  const menuReads = Object.freeze({
+    overview: ["admin/overview"],
+    farmers: ["admin/farmer-directory?district=&search=&page=0&size=15"],
+    "past-audits": ["admin/past-audits?size=100&page=0"],
+    requirements: ["admin/overview", "admin/accounts"],
+    "future-plan": ["admin/future-plan", "admin/overview"],
+    market: ["market/rates", "admin/benchmarks"],
+    reports: ["admin/reports?district=&year=0"],
+    "roles-logs": ["admin/accounts", "admin/audit-logs?size=100"],
+    security: ["admin/security/global-policy", "admin/security/users?role=employee&page=0&size=100",
+      "admin/security/users?role=all&page=0&size=100", "admin/security/threats"],
+    settings: ["admin/overview", "admin/security/global-policy"],
+  });
+
+  function readKey(path) {
+    const url = new URL(path, api);
+    for (const [key,value] of [...url.searchParams]) {
+      if (value === "") url.searchParams.delete(key);
+    }
+    url.searchParams.sort();
+    return url.pathname + url.search;
+  }
+
+  async function sessionRequest(account, path, options = {}) {
+    if (session !== account) throw new DOMException("Signed out", "AbortError");
+    if (options.signal?.aborted) throw new DOMException("View closed", "AbortError");
+    const method = options.method || "GET";
+    const reads = account.reads;
+    const key = readKey(path);
+    let entry = method === "GET" && !options.force && reads.get(key);
+    if (!entry || (entry.expires !== null && entry.expires <= Date.now())) {
+      const signal = AbortSignal.any([account.controller.signal, AbortSignal.timeout(30000)]);
+      const task = request(path, { ...options, method, token: account.token, signal });
+      entry = { task, expires: null };
+      if (method === "GET") {
+        if (reads.size >= 80) {
+          for (const [oldKey,old] of reads) {
+            if (old.expires !== null) { reads.delete(oldKey); break; }
+          }
+        }
+        reads.set(key, entry);
+      }
+      task.then(result => {
+        if (method === "GET" && reads.get(key) === entry) {
+          if (result.ok) entry.expires = Date.now() + 120000;
+          else reads.delete(key);
+        }
+        if (method !== "GET" && result.ok) reads.clear();
+        if (result.status === 401 && session === account) signOut("Session expired. Sign in again.");
+      }, () => {
+        if (reads.get(key) === entry) reads.delete(key);
+      });
+    }
+    const result = await entry.task;
+    if (session !== account || options.signal?.aborted) throw new DOMException("View closed","AbortError");
+    return result;
+  }
+
+  async function preloadMenus(account) {
+    const paths = [...new Set(Object.values(menuReads).flat())].filter(p=>p!=="admin/overview");
+    // Keep the active menu responsive by limiting background work.
+    const run = async () => {
+      while(session===account && paths.length) {
+        const path=paths.shift();
+        try { await sessionRequest(account,path); } catch {}
+      }
+    };
+    await Promise.all([run(),run()]);
+  }
+
+  async function refreshActivePage() {
+    if (!session) return;
+    session.reads.clear();
+    if(roleMenuKey(session.role)==="ADMIN") await renderPage(activePage);
+    else await loadPortalData();
+  }
+
+  async function renderPage(page){if(!session)return;const sequence=++pageRenderSequence;activePage=page;const admin=roleMenuKey(session.role)==="ADMIN";el("portal-title").textContent=page==="overview"&&admin?"District Command Dashboard":pageInfo[page]?.[0]||"Portal";el("portal-page-subtitle").textContent=pageInfo[page]?.[1]||"";el("portal-status").textContent="";el("portal-nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));el("settings-button").setAttribute("aria-current",page==="settings"?"page":"false");const c=el("portal-content");c.replaceChildren();
     if(page!=="security"){unmountAdminSecurity?.();unmountAdminSecurity=null;}
     const stillActive=()=>sequence===pageRenderSequence&&!!session;
     const connectionState=(connected)=>{ if(!stillActive())return; const badge=el("portal-data-badge"); badge.classList.toggle("portal-offline",!connected);el("portal-data-label").textContent=connected?"CONNECTED SERVER DATA":"SERVER DATA UNAVAILABLE"; };
     const account=session;
     document.title=el("portal-title").textContent+" · Smart Krishi";
     const portalRequest=async(path,options={})=>{
-      if(account!==session)throw new DOMException("Signed out","AbortError");
-      const reads=account.reads;
-      const cacheable=!options.signal && !options.method && !path.startsWith("admin/security");
-      const previous=reads.get(path);
-      if(cacheable && previous?.until>Date.now()){
-        const response=await previous.task;
-        connectionState(response.ok);
-        return response;
-      }
-      const task=request(path,{...options,token:account.token});
-      if(cacheable)reads.set(path,{task,until:Date.now()+15000});
       try {
-        const result=await task;
-        if(result.status===401 && session===account)signOut("Session expired. Sign in again.");
-        if(!result.ok && reads.get(path)?.task===task)reads.delete(path);
-        if(options.method && result.ok)reads.clear();
+        const result=await sessionRequest(account,path,options);
         connectionState(result.ok);
         return result;
-      } catch(error){
-        if(reads.get(path)?.task===task)reads.delete(path);
-        connectionState(false);
+      } catch(error) {
+        if(error.name!=="AbortError") connectionState(false);
         throw error;
       }
     };
+    if(admin) {
+      const cached=(menuReads[page]||[]).every(path=>{
+        const entry=account.reads.get(readKey(path));
+        return entry?.expires>Date.now();
+      });
+      if(!cached) {
+        const badge=el("portal-data-badge");
+        badge.classList.remove("portal-offline");
+        el("portal-data-label").textContent="UPDATING DATA";
+      } else connectionState(true);
+    }
     if(admin && ["past-audits","requirements","future-plan","market","roles-logs","settings"].includes(page)){
       if(page==="requirements")el("portal-title").textContent="Requirements Queue & Advisory Broadcast";
       if(page==="market")el("portal-title").textContent="Market Rates & MSP Manager";
@@ -238,20 +316,42 @@
       return;
     }
     if(admin&&page==="overview"){
-      c.append(empty("Loading dashboard","Fetching live account and district records."));
-      try { const latest=await portalRequest("admin/overview"); if(!stillActive())return; if(!latest.ok)throw new Error(); portalData=latest.body.data; portalDataLoaded=true; el("portal-user-label").textContent=portalData.profile?.name||portalData.profile?.email||session.role; void window.SmartKrishiAdminPages.dashboard(c,portalRequest,renderPage,portalData,stillActive); } catch { if(stillActive())c.replaceChildren(empty("Dashboard unavailable","The server could not load live records. Select Dashboard to retry.")); } return;
+      window.SmartKrishiAdminPages.loading(c,"overview");
+      try { const latest=await portalRequest("admin/overview"); if(account!==session)return; if(!latest.ok)throw new Error(); portalData=latest.body.data; portalDataLoaded=true; el("portal-user-label").textContent=portalData.profile?.name||portalData.profile?.email||session.role; if(!stillActive())return; void window.SmartKrishiAdminPages.dashboard(c,portalRequest,renderPage,portalData,stillActive); } catch { if(stillActive())c.replaceChildren(empty("Dashboard unavailable","The server could not load live records. Select Dashboard to retry.")); } return;
     }
     if(admin&&page==="farmers"){void window.SmartKrishiAdminPages.directory(c,portalRequest,stillActive);return;}
     if(admin&&page==="reports"){void window.SmartKrishiAdminPages.reports(c,portalRequest,stillActive);return;}
-    if(page==="overview"){if(portalDataLoaded)renderOverview();else c.append(empty("Loading account","Fetching live records."));return;}if(page==="security"){if(["ADMIN","SUPER_ADMIN","DISTRICT_ADMIN"].includes(session.role)){unmountAdminSecurity?.();unmountAdminSecurity=window.SmartKrishiAdminSecurity.mount(el("admin-security"),{role:session.role,request:portalRequest,onSessionEnded:()=>signOut("Your session ended. Please sign in again.")});}else c.append(empty("Restricted control","Security policy changes are restricted to administrator accounts."));return;}
+    if(page==="security"){if(["ADMIN","SUPER_ADMIN","DISTRICT_ADMIN"].includes(session.role)){unmountAdminSecurity?.();unmountAdminSecurity=window.SmartKrishiAdminSecurity.mount(el("admin-security"),{role:session.role,request:portalRequest,onSessionEnded:()=>signOut("Your session ended. Please sign in again.")});}else c.append(empty("Restricted control","Security policy changes are restricted to administrator accounts."));return;}
+    if(!admin && !portalDataLoaded) {
+      const endpoint=roleMenuKey(account.role)==="FARMER"?"farmer/overview":"employee/overview";
+      c.append(cardSection(el("portal-title").textContent,[elNode("div",null,"menu-skeleton")]));
+      el("portal-data-label").textContent="UPDATING DATA";
+      try {
+        const result=await portalRequest(endpoint);
+        if(account!==session)return;
+        if(!result.ok || !result.body?.data)throw new Error("Account load failed");
+        portalData=result.body.data;
+        portalDataLoaded=true;
+        el("portal-user-label").textContent=portalData.profile?.name||portalData.profile?.email||account.role;
+        if(!stillActive())return;
+        c.replaceChildren();
+        const paths=roleMenuKey(account.role)==="FARMER"?["market/rates","farmer/crop-catalogue"]:["market/rates"];
+        for(const path of paths)void sessionRequest(account,path).catch(()=>{});
+      } catch {
+        if(stillActive())c.replaceChildren(empty("Account data unavailable","Select Refresh to try again."));
+        return;
+      }
+    }
+    if(!admin&&portalDataLoaded)connectionState(true);
+    if(page==="overview"){renderOverview();return;}
     const d=portalData;
     if(page==="crops"){const farms=listOf(d.farms),box=cardSection("Your Farm Parcels",[]);box.append(itemsCards(farms,x=>x.name,[x.location,x.district,x.state,`${x.acres||0} acres`,x.soil_type,x.irrigation_type,x.survey_number?`Survey ${x.survey_number}`:""].filter(Boolean).join(" · ")));c.append(box,cardSection("Crop Records",[gridTable(["Crop","Variety","Season","Area","Sown","Stage"],listOf(d.crops),x=>[x.crop_name,x.variety,x.season,`${x.acres||0} ac`,date(x.sowing_date),x.growth_stage||x.status])]));}
     else if(page==="history"){c.append(cardSection("Historical Crop Records",[gridTable(["Crop","Season","Sowing Date","Stage","Status"],listOf(d.crops).filter(x=>x.historical_entry),x=>[x.crop_name,x.season,date(x.sowing_date),x.growth_stage,x.status],"No historical crop records are saved for this account.")]),cardSection("Past Record Requests",[gridTable(["Request","Status","Response","Submitted"],listOf(d.requests).filter(x=>["PAST_RECORD","RECORD_UPDATE"].includes(x.request_type)),x=>[x.title,x.status,x.response,date(x.created_at)])]));}
-    else if(page==="requirements"){const box=cardSection("Add a Requirement",[]),form=elNode("form",null,"portal-form");form.innerHTML="";const add=(labelText,name,kind="text",required=true)=>{const label=elNode("label",labelText,"portal-field"),input=document.createElement(kind==="select"?"select":"input");input.name=name;input.required=required;if(kind==="select"){[["SEED","Seeds"],["FERTILIZER","Fertilizer"],["EQUIPMENT","Equipment"],["IRRIGATION","Irrigation"],["LABOR","Labor"],["OTHER","Other"]].forEach(([v,t])=>{const o=elNode("option",t);o.value=v;input.append(o);});}else input.type=kind;label.append(input);form.append(label);};add("Title","title");add("Category","category","select");add("Details","details");add("Priority","priority","select");const priority=form.elements.priority;priority.replaceChildren(...[["LOW","Low"],["MEDIUM","Medium"],["HIGH","High"]].map(([v,t])=>{const o=elNode("option",t);o.value=v;return o;}));const submit=elNode("button","Submit requirement","btn btn-primary");submit.type="submit";form.append(submit);box.append(form);form.addEventListener("submit",async e=>{e.preventDefault();submit.disabled=true;el("portal-status").textContent="Submitting requirement…";try{const result=await request("farmer/requirements",{method:"POST",data:Object.fromEntries(new FormData(form)),token:session.token});if(!result.ok)throw new Error();form.reset();await loadPortalData();el("portal-status").textContent="Requirement submitted.";await renderPage("requirements");}catch{el("portal-status").textContent="Could not submit this request. Please try again.";}finally{submit.disabled=false;}});c.append(box,cardSection("Your Requests",[gridTable(["Request","Category","Priority","Status","Submitted","Office Response"],listOf(d.requests),x=>[x.title,x.category,x.priority,x.status,date(x.created_at),x.response])]));}
+    else if(page==="requirements"){const box=cardSection("Add a Requirement",[]),form=elNode("form",null,"portal-form");form.innerHTML="";const add=(labelText,name,kind="text",required=true)=>{const label=elNode("label",labelText,"portal-field"),input=document.createElement(kind==="select"?"select":"input");input.name=name;input.required=required;if(kind==="select"){[["SEED","Seeds"],["FERTILIZER","Fertilizer"],["EQUIPMENT","Equipment"],["IRRIGATION","Irrigation"],["LABOR","Labor"],["OTHER","Other"]].forEach(([v,t])=>{const o=elNode("option",t);o.value=v;input.append(o);});}else input.type=kind;label.append(input);form.append(label);};add("Title","title");add("Category","category","select");add("Details","details");add("Priority","priority","select");const priority=form.elements.priority;priority.replaceChildren(...[["LOW","Low"],["MEDIUM","Medium"],["HIGH","High"]].map(([v,t])=>{const o=elNode("option",t);o.value=v;return o;}));const submit=elNode("button","Submit requirement","btn btn-primary");submit.type="submit";form.append(submit);box.append(form);form.addEventListener("submit",async e=>{e.preventDefault();submit.disabled=true;el("portal-status").textContent="Submitting requirement…";try{const result=await portalRequest("farmer/requirements",{method:"POST",data:Object.fromEntries(new FormData(form))});if(!result.ok)throw new Error();form.reset();await loadPortalData();el("portal-status").textContent="Requirement submitted.";await renderPage("requirements");}catch{el("portal-status").textContent="Could not submit this request. Please try again.";}finally{submit.disabled=false;}});c.append(box,cardSection("Your Requests",[gridTable(["Request","Category","Priority","Status","Submitted","Office Response"],listOf(d.requests),x=>[x.title,x.category,x.priority,x.status,date(x.created_at),x.response])]));}
     else if(page==="future"){c.append(cardSection("Crop Plans",[gridTable(["Crop","Category","Season","Year","Status","Budget","Estimated Profit"],listOf(d.futureGoals),x=>[x.crop_name,x.crop_category,x.target_season,x.target_year,x.status,money(Number(x.seed_budget_inr||0)+Number(x.fertilizer_budget_inr||0)+Number(x.irrigation_budget_inr||0)+Number(x.labor_budget_inr||0)),money(x.estimated_net_profit_inr)])]),cardSection("Cold Storage Reservations",[gridTable(["Facility","Quantity","Start","End","Status"],listOf(d.storage),x=>[x.facility_name,`${x.quantity_qtl} qtl`,date(x.storage_start),date(x.storage_end),x.status])]));}
     else if(page==="ledger"){const row=elNode("div",null,"portal-content-grid");row.append(cardSection("Expenses",[gridTable(["Date","Item","Category","Crop","Amount"],listOf(d.expenses),x=>[date(x.expense_date),x.title,x.category,x.crop_name,money(x.amount)])]),cardSection("Crop Revenue",[gridTable(["Date","Quantity","Buyer / Mandi","Payment","Total"],listOf(d.sales),x=>[date(x.sale_date),`${x.quantity} ${x.unit||""}`,x.buyer_or_mandi,x.payment_status,money(x.total_amount)])]));c.append(row);}
-    else if(page==="market"){const result=await request("market/rates",{token:session.token});if(sequence!==pageRenderSequence)return;if(!result.ok){c.append(empty("Market data unavailable","The server did not return rates."));return;}c.append(cardSection("Verified APMC & e-NAM Rates",[gridTable(["Date","District","Market","Commodity","Variety","Modal Price","Source"],listOf(result.body?.data),x=>[date(x.price_date),x.district,x.market,x.commodity,x.variety,`${money(x.modal_price)} / ${x.unit||"qtl"}`,x.source_name],"No verified mandi rate rows are currently published. Rates appear after authorized staff syncs provider data.")]));}
-    else if(page==="guidance"){const catalogue=await request("farmer/crop-catalogue",{token:session.token});if(sequence!==pageRenderSequence)return;c.append(cardSection("Published Advisories",[itemsCards(listOf(d.advisories),x=>x.title,x=>`${x.category||"Advisory"} · ${x.crop||"All crops"} · ${x.message||""}`)]),cardSection("Crop Catalogue",[gridTable(["Crop","Category","Season","Suitable Soil","Duration"],listOf(catalogue.body?.data),x=>[x.crop_name,x.crop_type,x.ideal_season,x.recommended_soil,x.duration_days?`${x.duration_days} days`:"—"],"No active crop catalogue entries have been published.")]));}
+    else if(page==="market"){const result=await portalRequest("market/rates");if(sequence!==pageRenderSequence)return;if(!result.ok){c.append(empty("Market data unavailable","The server did not return rates."));return;}c.append(cardSection("Verified APMC & e-NAM Rates",[gridTable(["Date","District","Market","Commodity","Variety","Modal Price","Source"],listOf(result.body?.data),x=>[date(x.price_date),x.district,x.market,x.commodity,x.variety,`${money(x.modal_price)} / ${x.unit||"qtl"}`,x.source_name],"No verified mandi rate rows are currently published. Rates appear after authorized staff syncs provider data.")]));}
+    else if(page==="guidance"){const catalogue=await portalRequest("farmer/crop-catalogue");if(sequence!==pageRenderSequence)return;c.append(cardSection("Published Advisories",[itemsCards(listOf(d.advisories),x=>x.title,x=>`${x.category||"Advisory"} · ${x.crop||"All crops"} · ${x.message||""}`)]),cardSection("Crop Catalogue",[gridTable(["Crop","Category","Season","Suitable Soil","Duration"],listOf(catalogue.body?.data),x=>[x.crop_name,x.crop_type,x.ideal_season,x.recommended_soil,x.duration_days?`${x.duration_days} days`:"—"],"No active crop catalogue entries have been published.")]));}
     else if(page==="profile"){const p=d.profile||{},pairs=[["Name",p.name],["Email",p.email],["Phone",p.phone],["Farmer ID",p.farmer_code],["Employee ID",p.employee_id],["KYC status",p.kyc_status],["Village",p.village],["District",p.district],["State",p.state],["Total acreage",p.total_acreage?`${p.total_acreage} acres`:null]],dl=elNode("dl",null,"portal-profile-grid");pairs.forEach(([k,v])=>{if(v){dl.append(elNode("dt",k),elNode("dd",v));}});c.append(cardSection("Account Profile",[dl]));}
     else if(page==="queue"){c.append(cardSection("Assigned Requests",[gridTable(["Farmer","District","Request","Category","Priority","Status","Received"],listOf(d.tasks),x=>[x.farmer_name,x.farmer_district,x.title,x.category,x.priority,x.status,date(x.created_at)],"No requests are currently assigned to your account.")]));}
     else if(page==="accounts"||page==="farmers"){const result=await request(page==="farmers"?"admin/accounts?role=FARMER":"admin/accounts",{token:session.token});if(sequence!==pageRenderSequence)return;const accounts=listOf(result.body?.data);c.append(cardSection(page==="farmers"?"Farmer Directory":"Provisioned Accounts",[gridTable(["Name","Role","Email","Phone","District","KYC","Status"],accounts,x=>[x.name,x.role,x.email,x.phone,x.district,x.kyc_status,x.status||(x.active?"ACTIVE":"INACTIVE")],"No matching accounts are available from the live server.")]));}
@@ -259,7 +359,12 @@
     else if(page==="activity"||page==="roles-logs"){let auditRows=listOf(d.activity);if(session.role!=="ADMIN"){const result=await request("admin/audit-logs",{token:session.token});if(result.ok)auditRows=listOf(result.body?.data);}if(sequence!==pageRenderSequence)return;c.append(cardSection(page==="roles-logs"?"Staff Accounts & Activity":"Recent Activity",[gridTable(["Person","Role","Action","Details","Time"],auditRows,x=>[x.user_name||x.actor_name,x.user_role||x.actor_role,x.action_type||x.action,x.description||x.entity_type,date(x.created_at||x.timestamp)],"No platform activity records are available.")]));}
   }
   function showPortal(role, token) {
-    const group=roles[role];session={role,token,reads:new Map()};portalData={};portalDataLoaded=false;el("login-form").reset();clearOtp();el("login-status").textContent="";el("sign-in").hidden=true;el("portal-view").hidden=false;el("portal-title").textContent=`${group} portal`;el("portal-title").focus();el("portal-user-label").textContent="Loading account…";buildPortalNav(role);activePage="overview";clearRegistration();if(role==="SUPER_ADMIN"&&registration.enabled)void showReviews();if(group==="Admin")void renderPage("overview");else void loadPortalData();
+    const group=roles[role];sessionRequests=new AbortController();session={role,token,reads:new Map(),controller:sessionRequests};portalData={};portalDataLoaded=false;el("login-form").reset();clearOtp();el("login-status").textContent="";el("sign-in").hidden=true;el("portal-view").hidden=false;el("portal-title").textContent=`${group} portal`;el("portal-title").focus();el("portal-user-label").textContent=group;buildPortalNav(role);activePage="overview";clearRegistration();if(role==="SUPER_ADMIN"&&registration.enabled)void showReviews();if(group==="Admin"){
+      const account=session;
+      void renderPage("overview").finally(()=>{
+        if(session===account)void preloadMenus(account);
+      });
+    }else void loadPortalData();
   }
 
   async function onSubmit(event) {
@@ -466,6 +571,7 @@
   el("reload-question").addEventListener("click", () => void refreshQuestion());
   el("sign-out").addEventListener("click", () => signOut());
   el("settings-button").addEventListener("click", () => void renderPage("settings"));
+  el("refresh-page").addEventListener("click",()=>void refreshActivePage());
   try {
     api = configuredApi();
     void loadRegistration();

@@ -7,11 +7,12 @@
   <meta name="smart-krishi-api" content="https://farmer-api-90h0.onrender.com/api/v1/" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://farmer-api-90h0.onrender.com; base-uri 'none'; form-action 'none'; object-src 'none'" />
   <title>Sign in · Smart Krishi</title>
+  <link rel="preconnect" href="https://farmer-api-90h0.onrender.com" crossorigin />
   <link rel="stylesheet" href="css/styles.css" />
-  <link rel="stylesheet" href="css/production.css" />
-  <script defer src="js/admin-security.js"></script>
-  <script defer src="js/admin-pages.js"></script>
-  <script defer src="js/production.js"></script>
+  <link rel="stylesheet" href="css/production.css?v=menu-20261221" />
+  <script defer src="js/admin-security.js?v=menu-20261221"></script>
+  <script defer src="js/admin-pages.js?v=menu-20261221"></script>
+  <script defer src="js/production.js?v=menu-20261221"></script>
 </head>
 <body class="secure-web">
   <main class="secure-main">
@@ -88,7 +89,7 @@
         <header class="portal-topbar">
           <a class="portal-brand" href="#portal-home" aria-label="Smart Krishi home"><span class="portal-mark">SK</span><span>SMART KRISHI<small id="portal-role-label">Farm management</small></span></a>
           <nav id="portal-nav" class="portal-nav" aria-label="Portal menus"></nav>
-          <div class="portal-topbar-right"><span id="portal-user-label" class="portal-user-label"></span><button id="settings-button" class="btn btn-outline" type="button" hidden>Profile</button><button id="sign-out" class="btn btn-outline" type="button">Sign out</button></div>
+          <div class="portal-topbar-right"><span id="portal-user-label" class="portal-user-label"></span><button id="settings-button" class="btn btn-outline" type="button" hidden>Profile</button><button id="refresh-page" class="btn btn-outline" type="button" title="Refresh live page data">Refresh</button><button id="sign-out" class="btn btn-outline" type="button">Sign out</button></div>
         </header>
         <main class="portal-main">
           <div class="portal-page-heading"><div><p class="secure-eyebrow" id="portal-eyebrow">FARM OPERATIONS</p><h1 id="portal-title" class="page-title" tabindex="-1"></h1><p id="portal-page-subtitle" class="page-sub"></p></div><span class="portal-live-badge" id="portal-data-badge"><span class="online-dot"></span><span id="portal-data-label">CONNECTING TO SERVER</span></span></div>

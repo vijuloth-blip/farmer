@@ -165,6 +165,29 @@
     });
     return form;
   }
+  const layouts = {
+    overview: [["Registered farmers","Open past audits","Pending requirements","Active advisories"],["Farmer issues by category","District performance & acreage","Recent district requests","Recent platform activity"]],
+    farmers: [["Total registered","KYC verified","Pending KYC review","Suspended / flagged"],["District master directory","Master profile & KYC action"]],
+    "past-audits": [["Requests","Approved","Awaiting decision","Rejected"],["Locked record unlock queue","Final ledger decision"]],
+    requirements: [[],["Present requirements","Review requirement","Publish district advisory"]],
+    "future-plan": [["Planned area","Input budget","Storage booked","Active advisories"],["Crop & input demand forecast","Cold storage allocation","Publish seasonal advisory"]],
+    market: [["Markets","Recorded arrivals","Below reported MSP","Seasonal benchmarks"],["APMC rate control","Seasonal MSP benchmark"]],
+    reports: [["Average audit resolution","Recorded claims recovered","District yield recorded","Reports exported"],["Multi-year crop profit & cost trend","Issue and request mix","Revenue, costs & margins","Compliance export activity"]],
+    "roles-logs": [[],["Audit trail","Active staff"]],
+    settings: [[],["Administrator identity","Global security policy"]]
+  };
+  function loading(root,page) {
+    const [metrics,sections] = layouts[page] || [[],[]];
+    const cards=node("div",null,"admin-two-columns");
+    for(const heading of sections) {
+      const skeleton=node("div",null,"menu-skeleton");
+      skeleton.setAttribute("aria-label","Loading "+heading);
+      skeleton.append(node("span"),node("span"),node("span"));
+      cards.append(card(heading,skeleton));
+    }
+    const content=metrics.length?[stats(metrics.map(label=>[label,"—"])),cards]:[cards];
+    root.replaceChildren(...content);
+  }
   async function dashboard(root, request, navigate, initial, active) {
     let district = "", search = "", filter = "", current = initial, generation = 0;
     let advisoryOpen = false;
@@ -260,7 +283,7 @@
       try{const result=await data(request,path(page,size));if(seq===generation){current=result;draw();}}
       catch(error){if(active()&&seq===generation)errorMessage(root,error);}
     }
-    root.replaceChildren(empty("Loading farmer registry…")); await load();
+    loading(root,"farmers"); await load();
   }
 
   async function reports(root, request, active) {
@@ -312,7 +335,7 @@
       try{const result=await data(request,"admin/reports?"+new URLSearchParams({district,year}));if(seq===generation){current=result;draw();}}
       catch(error){if(active()&&seq===generation)errorMessage(root,error);}
     }
-    root.replaceChildren(empty("Loading reports…"));await load();
+    loading(root,"reports");await load();
   }
   async function operations(page, root, request, navigate, active) {
     const get = path => data(request,path);
@@ -359,16 +382,18 @@
       if(active())root.replaceChildren(notice,...nodes);
     }
     function post(path,body) { return data(request,path,{method:"POST",data:body}); }
-    root.replaceChildren(empty("Loading…"));
+    loading(root,page);
     try {
       if(page==="past-audits") {
-        let index=0, filter="", year="";
+        let index=0, filter="", year="", hasMore=false;
         const rows=[];
-        while(active()) {
-          const batch=await get("admin/past-audits?size=100&page="+index++);
+        async function nextBatch(){
+          const batch=await get("admin/past-audits?size=100&page="+index);
+          index++;
           rows.push(...batch);
-          if(batch.length<100)break;
+          hasMore=batch.length===100;
         }
+        await nextBatch();
         const draw=()=>{
           const visible=rows.filter(r=>(!filter||r.status===filter)&&(!year||r.created_at.startsWith(year)));
           const detail=card("Final ledger decision",empty("Select a request to compare the locked and requested values."));
@@ -388,7 +413,7 @@
             select("Status",choices(rows.map(r=>r.status)),filter,v=>{filter=v;draw();}),button("Print / save audit pack",()=>window.print(),true)),
             stats([["Requests",visible.length],["Approved",visible.filter(r=>r.status==="APPROVED").length],
             ["Awaiting decision",visible.filter(r=>!["APPROVED","REJECTED"].includes(r.status)).length],["Rejected",visible.filter(r=>r.status==="REJECTED").length]]),
-            split(card("Locked record unlock queue",table(["Request","Farmer ID","Field","Change","Status"],visible,r=>[r.audit_code,r.farmer_id,r.field_name,r.old_value+" → "+r.requested_value,status(r.status)],r=>button("Review",()=>review(r)))),detail));
+            split(card("Locked record unlock queue",table(["Request","Farmer ID","Field","Change","Status"],visible,r=>[r.audit_code,r.farmer_id,r.field_name,r.old_value+" → "+r.requested_value,status(r.status)],r=>button("Review",()=>review(r))),...(hasMore?[button("Load more audit records",async event=>{event.currentTarget.disabled=true;try{await nextBatch();draw();}catch{notice.textContent="Could not load more audit records.";}})]:[])),detail));
         };
         draw();
       } else if(page==="requirements") {
@@ -480,5 +505,5 @@
       if(active()){errorMessage(root,error);root.append(button("Retry",refresh));}
     }
   }
-  window.SmartKrishiAdminPages = Object.freeze({operations,dashboard,directory,reports,advisoryForm});
+  window.SmartKrishiAdminPages = Object.freeze({loading,operations,dashboard,directory,reports,advisoryForm});
 })();
