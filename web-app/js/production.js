@@ -27,16 +27,25 @@
   let sessionRequests = null;
   let unmountAdminSecurity = null;
   let loginPending = false;
+  function setMenuOpen(open) {
+    el("portal-view").classList.toggle("menu-open", open);
+    el("menu-toggle").setAttribute("aria-expanded", String(open));
+    el("menu-toggle").setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    el("sidebar-scrim").tabIndex = open ? 0 : -1;
+  }
+  function closeMenu() { setMenuOpen(false); }
 
   function configuredApi() {
     if (location.protocol !== "https:" && !(location.protocol === "http:" && isLocal)) {
       throw new Error("Open Smart Krishi over HTTPS to sign in.");
     }
-    const configured = document.querySelector('meta[name="smart-krishi-api"]').content;
+    // Local previews must use the local H2-backed API and never send credentials to production.
+    const configured = isLocal ? "http://localhost:8080/api/v1/" : document.querySelector('meta[name="smart-krishi-api"]').content;
     const url = new URL(configured, location.origin);
+    const localApiAllowed = isLocal && url.origin === "http://localhost:8080";
     if (
       url.pathname !== "/api/v1/" || url.search || url.hash || url.username || url.password ||
-      (url.origin !== host && url.origin !== apiOrigin)
+      (!localApiAllowed && url.origin !== host && url.origin !== apiOrigin)
     ) {
       throw new Error("Smart Krishi server is not configured.");
     }
@@ -63,8 +72,8 @@
   }
 
   function resetPortalFields() {
-    el("staff-new-password").value="";
-    el("staff-password-field").hidden=true;
+    el("required-new-password").value="";
+    el("required-password-field").hidden=true;
     el("registration").hidden=el("portal").value!=="farmer";
   }
 
@@ -88,6 +97,7 @@
     el("login-form").reset();
     resetPortalFields();
     el("sign-in").hidden = false;
+    closeMenu();
     el("login-status").textContent = message;
     el("identifier").focus();
     void loadRegistration();
@@ -124,9 +134,9 @@
 
   // Static role manifest drives chrome before any profile or dashboard request completes.
   const menuManifest = Object.freeze({
-    FARMER: [["overview","⌂","Dashboard"],["crops","◈","Crops"],["history","▣","Past Audit"],["requirements","＋","Present"],["future","↗","Future"],["ledger","₹","Ledger"],["market","⌁","Mandi"],["guidance","✦","Schemes"]],
-    EMPLOYEE: [["overview","⌂","Dashboard"],["farmers","♙","Farmers"],["inspections","▣","Inspections"],["queue","＋","Requests"],["tickets","◉","Tickets"],["mandi-entry","⌁","Mandi Entry"],["soil-labs","◈","Soil & Labs"],["reports","▤","Reports"]],
-    ADMIN: [["overview","⌂","Dashboard"],["farmers","♙","Farmers"],["past-audits","▣","Past Audits"],["requirements","＋","Req. Queue"],["future-plan","↗","Future Plan"],["market","⌁","Market"],["reports","▤","Reports"],["roles-logs","◷","Roles & Logs"],["security","⬡","Security"]],
+    FARMER: [["overview","⌂","Dashboard"],["crops","◈","Crops & Plots"],["history","▣","Past Records"],["requirements","＋","Requests"],["future","↗","Cold Storage & Plans"],["ledger","₹","Ledger"],["market","⌁","Mandi Prices"],["guidance","✦","Guidance & Schemes"]],
+    EMPLOYEE: [["overview","⌂","Dashboard"],["farmers","♙","Farmers"],["inspections","▣","Inspections"],["queue","＋","Requests"],["tickets","◉","Support Tickets"],["mandi-entry","⌁","Mandi Entry"],["soil-labs","◈","Soil & Labs"],["reports","▤","Reports"]],
+    ADMIN: [["overview","⌂","Dashboard"],["farmers","♙","Farmers & KYC"],["past-audits","▣","Past Audits"],["requirements","＋","Request Queue"],["future-plan","↗","Future Plans"],["market","⌁","Mandi Market"],["reports","▤","Reports"],["roles-logs","◷","Roles & Logs"],["security","⬡","Admin Security"]],
   });
   const pageInfo = Object.freeze({
     overview:["Overview","Current information from your Smart Krishi account."], crops:["My Crops & Plots","Farm parcels and crop records saved to your account."],
@@ -170,7 +180,7 @@
   function cardSection(title,children){const card=elNode("section",null,"portal-card");card.append(elNode("h2",title,"portal-card-title"),...children);return card;}
   function itemsCards(items,titleFn,detailFn){if(!items.length)return empty("No records saved yet","Saved information will appear here when available.");const wrap=elNode("div",null,"portal-list-cards");items.forEach(x=>{const c=elNode("article",null,"portal-list-card");c.append(elNode("strong",titleFn(x)),elNode("p",detailFn(x)));wrap.append(c);});return wrap;}
   function roleMenuKey(role){return roles[role]==="Farmer"?"FARMER":roles[role]==="Employee"?"EMPLOYEE":"ADMIN";}
-  function buildPortalNav(role){const nav=el("portal-nav");nav.replaceChildren();const key=roleMenuKey(role);menuManifest[key].forEach(([page,icon,label])=>{const b=elNode("button",null,"portal-nav-button");b.type="button";b.dataset.page=page;b.setAttribute("aria-current",page==="overview"?"page":"false");b.append(elNode("span",icon,"portal-nav-icon"),elNode("span",label));b.addEventListener("click",()=>void renderPage(page));nav.append(b);});el("portal-role-label").textContent=key==="FARMER"?"Farmer workspace":key==="EMPLOYEE"?"Field staff workspace":"Admin Command Portal";el("portal-eyebrow").textContent=key==="ADMIN"?"DISTRICT COMMAND & GOVERNANCE":"FARM OPERATIONS";el("settings-button").hidden=false;
+  function buildPortalNav(role){const nav=el("portal-nav");nav.replaceChildren();const key=roleMenuKey(role);menuManifest[key].forEach(([page,icon,label])=>{const b=elNode("button",null,"portal-nav-button");b.type="button";b.dataset.page=page;b.setAttribute("aria-current",page==="overview"?"page":"false");b.append(elNode("span",icon,"portal-nav-icon"),elNode("span",label));b.addEventListener("click",()=>{closeMenu();void renderPage(page);});nav.append(b);});el("portal-role-label").textContent=key==="FARMER"?"Farmer workspace":key==="EMPLOYEE"?"Employee workspace":"Admin workspace";el("mobile-role-label").textContent=key==="FARMER"?"Farmer portal":key==="EMPLOYEE"?"Employee portal":"Admin portal";el("portal-eyebrow").textContent=key==="ADMIN"?"DISTRICT COMMAND & GOVERNANCE":"FARM OPERATIONS";el("settings-button").hidden=false;
     const bottom=el("farmer-bottom-nav");bottom.replaceChildren();bottom.hidden=key!=="FARMER";
     el("portal-view").classList.toggle("farmer-workspace",key==="FARMER");
     if(key==="FARMER"){
@@ -360,7 +370,7 @@
     await renderPage(activePage);
   }
 
-  async function renderPage(page){if(!session)return;const sequence=++pageRenderSequence;activePage=page;const admin=roleMenuKey(session.role)==="ADMIN";el("portal-title").textContent=page==="overview"&&admin?"District Command Dashboard":pageInfo[page]?.[0]||"Portal";el("portal-page-subtitle").textContent=pageInfo[page]?.[1]||"";el("portal-status").textContent="";el("portal-nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));el("settings-button").setAttribute("aria-current",["settings","profile"].includes(page)?"page":"false");el("farmer-bottom-nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));const c=el("portal-content");c.replaceChildren();
+  async function renderPage(page){if(!session)return;closeMenu();const sequence=++pageRenderSequence;activePage=page;const admin=roleMenuKey(session.role)==="ADMIN";el("portal-title").textContent=page==="overview"&&admin?"District Command Dashboard":pageInfo[page]?.[0]||"Portal";el("portal-page-subtitle").textContent=pageInfo[page]?.[1]||"";el("portal-status").textContent="";el("portal-nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));el("settings-button").setAttribute("aria-current",["settings","profile"].includes(page)?"page":"false");el("farmer-bottom-nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));const c=el("portal-content");c.replaceChildren();
     if(page!=="security"){unmountAdminSecurity?.();unmountAdminSecurity=null;}
     el("reviews").hidden=true;
     el("review-list").replaceChildren();
@@ -546,14 +556,15 @@
     }
     loginPending = true;
     el("login-fields").disabled = true;
+    el("submit-login-label").textContent = "Please wait…";
     el("login-status").textContent = "Signing in…";
     try {
       const payload = { identifier, password };
-      payload.newPassword=el("staff-new-password").value;
+      payload.newPassword=el("required-new-password").value;
       const login = await request(path, {method: "POST", data: payload});
       const result = login.body?.data;
       if(login.ok && result?.forcePasswordChange && !result.token){
-        el("staff-password-field").hidden=false;
+        el("required-password-field").hidden=false;
         el("login-status").textContent="Choose a new password with at least 12 characters, then sign in again.";
         return;
       }
@@ -568,8 +579,10 @@
     } finally {
       loginPending = false;
       el("login-fields").disabled = false;
+      const portalName={farmer:"Farmer",employee:"Employee",admin:"Admin"}[el("portal").value]||"Selected";
+      el("submit-login-label").textContent = `Sign in to ${portalName} portal`;
       el("password").value = "";
-      el("staff-new-password").value="";
+      el("required-new-password").value="";
     }
   }
 
@@ -720,12 +733,52 @@
   window.addEventListener("pagehide", clearRegistration);
 
   el("login-form").addEventListener("submit", onSubmit);
-  el("portal").addEventListener("change", () => {
-    el("sign-in-title").textContent=el("portal").value==="employee"?"Employee Staff Sign In":el("portal").value==="admin"?"Admin Sign In":"Sign in to Smart Krishi";
+  const portalLabels={
+    farmer:{name:"Farmer",title:"Farmer portal sign in",identifier:"Email or Farmer ID",placeholder:"Enter your email or Farmer ID"},
+    employee:{name:"Employee",title:"Employee portal sign in",identifier:"Employee ID or Email",placeholder:"Enter your Employee ID or email"},
+    admin:{name:"Admin",title:"Admin portal sign in",identifier:"Admin email",placeholder:"Enter your admin email"}
+  };
+  function selectPortal(portal){
+    const labels=portalLabels[portal];
+    if(!labels)return;
+    el("portal").value=portal;
+    el("sign-in-title").textContent=labels.title;
+    el("identifier-label").textContent=labels.identifier;
+    el("identifier").placeholder=labels.placeholder;
+    el("submit-login-label").textContent=`Sign in to ${labels.name} portal`;
+    el("portal-switcher").querySelectorAll('[role="tab"]').forEach(button=>{
+      const selected=button.dataset.portal===portal;
+      button.setAttribute("aria-selected",String(selected));
+      button.tabIndex=selected?0:-1;
+    });
     resetPortalFields();
     el("password").value = "";
+    el("password").type = "password";
+    el("toggle-password").setAttribute("aria-label","Show password");
+    el("toggle-password").setAttribute("aria-pressed","false");
     el("login-status").textContent = "";
+  }
+  const portalChoices=[...el("portal-switcher").querySelectorAll('[role="tab"]')];
+  portalChoices.forEach((button,index)=>{
+    button.addEventListener("click",()=>selectPortal(button.dataset.portal));
+    button.addEventListener("keydown",event=>{
+      if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
+      event.preventDefault();
+      const next=event.key==="Home"?0:event.key==="End"?portalChoices.length-1:
+        (index+(event.key==="ArrowRight"?1:-1)+portalChoices.length)%portalChoices.length;
+      portalChoices[next].focus();
+      selectPortal(portalChoices[next].dataset.portal);
+    });
   });
+  el("toggle-password").addEventListener("click", () => {
+    const input=el("password"), showing=input.type==="password";
+    input.type=showing?"text":"password";
+    el("toggle-password").setAttribute("aria-label",showing?"Hide password":"Show password");
+    el("toggle-password").setAttribute("aria-pressed",String(showing));
+  });
+  el("menu-toggle").addEventListener("click", () => setMenuOpen(el("menu-toggle").getAttribute("aria-expanded")!=="true"));
+  el("sidebar-scrim").addEventListener("click", closeMenu);
+  window.addEventListener("keydown", event => { if(event.key==="Escape") closeMenu(); });
   el("sign-out").addEventListener("click", () => signOut());
   el("settings-button").addEventListener("click", () => void renderPage(roleMenuKey(session?.role)==="ADMIN"?"settings":"profile"));
   el("refresh-page").addEventListener("click",()=>void refreshActivePage());

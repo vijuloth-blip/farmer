@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="no-referrer" />
   <meta name="smart-krishi-api" content="https://farmer-api-90h0.onrender.com/api/v1/" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://farmer-api-90h0.onrender.com; base-uri 'none'; form-action 'none'; object-src 'none'; img-src 'self' data:" />
-  <title>Sign in · Smart Krishi</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://farmer-api-90h0.onrender.com http://localhost:8080; base-uri 'none'; form-action 'none'; object-src 'none'; img-src 'self' data:" />
+  <title>Sign in · Farmer Portal</title>
   <link rel="preconnect" href="https://farmer-api-90h0.onrender.com" crossorigin />
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="css/production.css?v=farmer-20261221f" />
@@ -20,36 +20,40 @@
   <main class="secure-main">
     <section id="sign-in" class="auth-card secure-card" aria-labelledby="sign-in-title">
       <header class="auth-hero farmer-hero">
+        <div class="login-brand-mark" aria-hidden="true">SK</div>
         <p class="secure-eyebrow">SMART KRISHI · ಸ್ಮಾರ್ಟ್ ಕೃಷಿ</p>
-        <h1 class="auth-hero-title">Your farm and work, in one place.</h1>
-        <p class="auth-hero-sub">Sign in to access the portal your account is approved for.</p>
+        <h1 class="auth-hero-title">A clearer view of your farm.</h1>
+        <p class="auth-hero-sub">Crops, mandi rates, records and agriculture services for the people who grow our food.</p>
+        <div class="auth-pills" aria-label="Farming tools"><span class="auth-pill">Crop records</span><span class="auth-pill">Mandi rates</span><span class="auth-pill">Farm ledger</span></div>
       </header>
       <section class="auth-form">
-        <h2 id="sign-in-title" class="page-title">Sign in to Smart Krishi</h2>
-        <p class="page-sub">Use your existing account. Sign-in details are sent only to the configured Smart Krishi server.</p>
+        <p class="secure-eyebrow login-form-eyebrow">YOUR FARM WORKSPACE</p>
+        <h2 id="sign-in-title" class="page-title">Farmer portal sign in</h2>
+        <p class="page-sub">Choose the portal assigned to your account and use your existing sign-in details.</p>
         <form id="login-form" novalidate>
           <fieldset id="login-fields">
             <div class="field">
-              <label class="label" for="portal">Portal</label>
-              <select class="select" id="portal">
-                <option value="farmer">Farmer</option>
-                <option value="employee">Employee</option>
-                <option value="admin">Admin</option>
-              </select>
+              <span class="label" id="portal-label">Choose your portal</span>
+              <input id="portal" type="hidden" value="farmer" />
+              <div id="portal-switcher" class="portal-switcher" role="tablist" aria-labelledby="portal-label">
+                <button class="portal-choice" type="button" role="tab" id="portal-farmer" data-portal="farmer" aria-controls="login-fields" aria-selected="true" tabindex="0">Farmer</button>
+                <button class="portal-choice" type="button" role="tab" id="portal-employee" data-portal="employee" aria-controls="login-fields" aria-selected="false" tabindex="-1">Employee</button>
+                <button class="portal-choice" type="button" role="tab" id="portal-admin" data-portal="admin" aria-controls="login-fields" aria-selected="false" tabindex="-1">Admin</button>
+              </div>
             </div>
             <div class="field">
-              <label class="label" for="identifier">Email or account ID</label>
-              <input class="input" id="identifier" maxlength="254" autocomplete="username" required />
+              <label class="label" id="identifier-label" for="identifier">Email or Farmer ID</label>
+              <input class="input" id="identifier" maxlength="254" autocomplete="username" placeholder="Enter your email or Farmer ID" required />
             </div>
             <div class="field">
               <label class="label" for="password">Password</label>
-              <input class="input" id="password" type="password" maxlength="256" autocomplete="current-password" required />
+              <div class="login-password-wrap"><input class="input" id="password" type="password" maxlength="256" autocomplete="current-password" required /><button id="toggle-password" class="password-visibility-toggle" type="button" aria-label="Show password" aria-pressed="false"><span aria-hidden="true">◉</span></button></div>
             </div>
-            <div class="field" id="staff-password-field" hidden>
-              <label class="label" for="staff-new-password">Choose a new password (12+ characters)</label>
-              <input class="input" id="staff-new-password" type="password" autocomplete="new-password" />
+            <div class="field" id="required-password-field" hidden>
+              <label class="label" for="required-new-password">Choose a new password (12+ characters)</label>
+              <input class="input" id="required-new-password" type="password" autocomplete="new-password" />
             </div>
-            <button type="submit" id="submit-login" class="btn btn-primary">Sign in</button>
+            <button type="submit" id="submit-login" class="btn btn-primary"><span class="login-button-icon" aria-hidden="true">↗</span><span id="submit-login-label">Sign in to Farmer portal</span></button>
           </fieldset>
         </form>
         <details class="secure-registration" id="registration">
@@ -83,10 +87,16 @@
       </section>
     </section>
     <section id="portal-view" class="portal-layout" aria-labelledby="portal-title" hidden>
+      <button id="sidebar-scrim" class="sidebar-scrim" type="button" aria-label="Close menu" tabindex="-1"></button>
+      <aside id="portal-sidebar" class="portal-sidebar" aria-label="Portal navigation">
+        <a class="portal-brand" href="#portal-home" aria-label="Smart Krishi home"><span class="portal-mark">SK</span><span>SMART KRISHI<small id="portal-role-label">Farmer workspace</small></span></a>
+        <p class="portal-nav-label">WORKSPACE</p>
+        <nav id="portal-nav" class="portal-nav" aria-label="Portal menus"></nav>
+        <div class="portal-sidebar-bottom"><span class="online-dot"></span><span>Live farm records</span></div>
+      </aside>
       <div class="portal-main-wrap">
         <header class="portal-topbar">
-          <a class="portal-brand" href="#portal-home" aria-label="Smart Krishi home"><span class="portal-mark">SK</span><span>SMART KRISHI<small id="portal-role-label">Farm management</small></span></a>
-          <nav id="portal-nav" class="portal-nav" aria-label="Portal menus"></nav>
+          <div class="portal-topbar-left"><button id="menu-toggle" class="menu-toggle" type="button" aria-label="Open menu" aria-controls="portal-sidebar" aria-expanded="false"><span aria-hidden="true">☰</span></button><a class="portal-mobile-brand" href="#portal-home"><span class="portal-mark">SK</span><span>SMART KRISHI<small id="mobile-role-label">Farm workspace</small></span></a></div>
           <div class="portal-topbar-right"><span id="portal-user-label" class="portal-user-label"></span><button id="settings-button" class="btn btn-outline" type="button" hidden>Profile</button><button id="refresh-page" class="btn btn-outline" type="button" title="Refresh live page data">Refresh</button><button id="sign-out" class="btn btn-outline" type="button">Sign out</button></div>
         </header>
         <main class="portal-main">
