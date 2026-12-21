@@ -282,6 +282,8 @@
 
   async function renderPage(page){if(!session)return;const sequence=++pageRenderSequence;activePage=page;const admin=roleMenuKey(session.role)==="ADMIN";el("portal-title").textContent=page==="overview"&&admin?"District Command Dashboard":pageInfo[page]?.[0]||"Portal";el("portal-page-subtitle").textContent=pageInfo[page]?.[1]||"";el("portal-status").textContent="";el("portal-nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));el("settings-button").setAttribute("aria-current",page==="settings"?"page":"false");const c=el("portal-content");c.replaceChildren();
     if(page!=="security"){unmountAdminSecurity?.();unmountAdminSecurity=null;}
+    el("reviews").hidden=true;
+    el("review-list").replaceChildren();
     const stillActive=()=>sequence===pageRenderSequence&&!!session;
     const connectionState=(connected)=>{ if(!stillActive())return; const badge=el("portal-data-badge"); badge.classList.toggle("portal-offline",!connected);el("portal-data-label").textContent=connected?"CONNECTED SERVER DATA":"SERVER DATA UNAVAILABLE"; };
     const account=session;
@@ -319,7 +321,11 @@
       window.SmartKrishiAdminPages.loading(c,"overview");
       try { const latest=await portalRequest("admin/overview"); if(account!==session)return; if(!latest.ok)throw new Error(); portalData=latest.body.data; portalDataLoaded=true; el("portal-user-label").textContent=portalData.profile?.name||portalData.profile?.email||session.role; if(!stillActive())return; void window.SmartKrishiAdminPages.dashboard(c,portalRequest,renderPage,portalData,stillActive); } catch { if(stillActive())c.replaceChildren(empty("Dashboard unavailable","The server could not load live records. Select Dashboard to retry.")); } return;
     }
-    if(admin&&page==="farmers"){void window.SmartKrishiAdminPages.directory(c,portalRequest,stillActive);return;}
+    if(admin&&page==="farmers"){
+      if(account.role==="SUPER_ADMIN"&&registration.enabled)void showReviews();
+      await window.SmartKrishiAdminPages.directory(c,portalRequest,stillActive);
+      return;
+    }
     if(admin&&page==="reports"){void window.SmartKrishiAdminPages.reports(c,portalRequest,stillActive);return;}
     if(page==="security"){if(["ADMIN","SUPER_ADMIN","DISTRICT_ADMIN"].includes(session.role)){unmountAdminSecurity?.();unmountAdminSecurity=window.SmartKrishiAdminSecurity.mount(el("admin-security"),{role:session.role,request:portalRequest,onSessionEnded:()=>signOut("Your session ended. Please sign in again.")});}else c.append(empty("Restricted control","Security policy changes are restricted to administrator accounts."));return;}
     if(!admin && !portalDataLoaded) {
@@ -359,7 +365,7 @@
     else if(page==="activity"||page==="roles-logs"){let auditRows=listOf(d.activity);if(session.role!=="ADMIN"){const result=await request("admin/audit-logs",{token:session.token});if(result.ok)auditRows=listOf(result.body?.data);}if(sequence!==pageRenderSequence)return;c.append(cardSection(page==="roles-logs"?"Staff Accounts & Activity":"Recent Activity",[gridTable(["Person","Role","Action","Details","Time"],auditRows,x=>[x.user_name||x.actor_name,x.user_role||x.actor_role,x.action_type||x.action,x.description||x.entity_type,date(x.created_at||x.timestamp)],"No platform activity records are available.")]));}
   }
   function showPortal(role, token) {
-    const group=roles[role];sessionRequests=new AbortController();session={role,token,reads:new Map(),controller:sessionRequests};portalData={};portalDataLoaded=false;el("login-form").reset();clearOtp();el("login-status").textContent="";el("sign-in").hidden=true;el("portal-view").hidden=false;el("portal-title").textContent=`${group} portal`;el("portal-title").focus();el("portal-user-label").textContent=group;buildPortalNav(role);activePage="overview";clearRegistration();if(role==="SUPER_ADMIN"&&registration.enabled)void showReviews();if(group==="Admin"){
+    const group=roles[role];sessionRequests=new AbortController();session={role,token,reads:new Map(),controller:sessionRequests};portalData={};portalDataLoaded=false;el("login-form").reset();clearOtp();el("login-status").textContent="";el("sign-in").hidden=true;el("portal-view").hidden=false;el("portal-title").textContent=`${group} portal`;el("portal-title").focus();el("portal-user-label").textContent=group;buildPortalNav(role);activePage="overview";clearRegistration();if(group==="Admin"){
       const account=session;
       void renderPage("overview").finally(()=>{
         if(session===account)void preloadMenus(account);
@@ -502,13 +508,14 @@
 
   async function showReviews() {
     const current = session;
-    if (current?.role !== "SUPER_ADMIN") return;
+    if (current?.role !== "SUPER_ADMIN" || activePage !== "farmers") return;
+    const sequence=pageRenderSequence;
     const list = el("review-list");
     el("reviews").hidden = false;
     list.textContent = "Loading applications…";
     try {
       const result = await request("admin/registrations", {token: current.token});
-      if (session !== current) return;
+      if (session !== current || sequence!==pageRenderSequence) return;
       if (!result.ok) throw new Error();
       list.textContent = result.body.data.length ? "" : "No applications awaiting activation.";
       for (const row of result.body.data) {
