@@ -94,7 +94,6 @@
     el("sign-in").hidden = false;
     el("login-status").textContent = message;
     el("identifier").focus();
-    void refreshQuestion({ keepMessage: true });
   }
 
   function failureMessage(response) {
@@ -438,7 +437,6 @@
     } finally {
       loginPending = false;
       el("login-fields").disabled = false;
-      if (!session) void refreshQuestion({ keepMessage: true });
       el("password").value = "";
       el("staff-new-password").value="";
     }
@@ -523,7 +521,6 @@
         el("identifier").value = res.body.data.farmerId;
         el("password").value = "";
         el("login-status").textContent = "Activated. Save your farmer ID and sign in with your password.";
-        void refreshQuestion({keepMessage:true});
         el("identifier").focus();
       }
     } catch { if (version === registrationVersion) status.textContent = "Connection failed. Check your connection."; }
@@ -608,9 +605,7 @@
     clearOtp();
     el("password").value = "";
     el("login-status").textContent = "";
-    void refreshQuestion();
   });
-  el("reload-question").addEventListener("click", () => void refreshQuestion());
   el("sign-out").addEventListener("click", () => signOut());
   el("settings-button").addEventListener("click", () => void renderPage(roleMenuKey(session?.role)==="ADMIN"?"settings":"profile"));
   el("refresh-page").addEventListener("click",()=>void refreshActivePage());
@@ -618,7 +613,6 @@
     api = configuredApi();
     void loadRegistration();
     el("login-fields").disabled = false;
-    void refreshQuestion();
   } catch (error) {
     el("login-status").textContent = error.message;
   }
