@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="no-referrer" />
   <meta name="smart-krishi-api" content="https://farmer-api-90h0.onrender.com/api/v1/" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://farmer-api-90h0.onrender.com; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://farmer-api-90h0.onrender.com; base-uri 'none'; form-action 'none'; object-src 'none'; img-src 'self' data:" />
   <title>Sign in · Smart Krishi</title>
   <link rel="preconnect" href="https://farmer-api-90h0.onrender.com" crossorigin />
   <link rel="stylesheet" href="css/styles.css" />
-  <link rel="stylesheet" href="css/production.css?v=menu-20261221" />
+  <link rel="stylesheet" href="css/production.css?v=employee-20261221" />
   <script defer src="js/admin-security.js?v=menu-20261221"></script>
-  <script defer src="js/admin-pages.js?v=menu-20261221"></script>
-  <script defer src="js/production.js?v=menu-20261221b"></script>
+  <script defer src="js/admin-pages.js?v=employee-20261221"></script>
+  <script defer src="js/employee-pages.js?v=employee-20261221"></script>
+  <script defer src="js/production.js?v=employee-20261221"></script>
 </head>
 <body class="secure-web">
   <main class="secure-main">
@@ -35,6 +36,10 @@
                 <option value="admin">Admin</option>
               </select>
             </div>
+            <div class="field" id="staff-role-field" hidden>
+              <label class="label" for="staff-role">Staff role</label>
+              <select class="select" id="staff-role"><option value="FIELD_OFFICER">Field Officer</option><option value="BLOCK_OFFICER">Block Officer</option><option value="AGRONOMIST">Agronomist</option><option value="MANDI_OPERATOR">Mandi Operator</option><option value="SOIL_LAB_TECH">Soil Lab Technician</option></select>
+            </div>
             <div class="field">
               <label class="label" for="identifier">Mobile number, email, or account ID</label>
               <input class="input" id="identifier" maxlength="254" autocomplete="username" required />
@@ -42,6 +47,15 @@
             <div class="field">
               <label class="label" for="password">Password</label>
               <input class="input" id="password" type="password" maxlength="256" autocomplete="current-password" required />
+            </div>
+            <div class="field" id="staff-otp-field" hidden>
+              <label class="label" for="staff-otp">6-digit authenticator code</label>
+              <input class="input" id="staff-otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" />
+              <div id="staff-enrollment" hidden><p>Add this private key to your authenticator app, then enter the current six-digit code. Keep it private.</p><code id="staff-key"></code></div>
+            </div>
+            <div class="field" id="staff-password-field" hidden>
+              <label class="label" for="staff-new-password">Choose a new password (12+ characters)</label>
+              <input class="input" id="staff-new-password" type="password" autocomplete="new-password" />
             </div>
             <div class="field" id="math-field" hidden>
               <label class="label" id="math-label" for="math-answer">Security check</label>

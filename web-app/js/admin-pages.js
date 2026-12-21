@@ -471,7 +471,7 @@
         }
         draw();
       } else if(page==="roles-logs") {
-        const [accounts,logs]=await Promise.all([get("admin/accounts"),get("admin/audit-logs?size=100")]);
+        const [accounts,logs,territories]=await Promise.all([get("admin/accounts"),get("admin/audit-logs?size=100"),get("admin/employee-territory")]);
         const staff=accounts.filter(r=>r.role!=="FARMER");
         const events=logs.content;
         let role="",term="";
@@ -488,7 +488,10 @@
           present(toolbar(searchField("Actor, action, entity",term,v=>{term=v;draw();}),select("Role",choices(events.map(r=>r.actorRole)),role,v=>{role=v;draw();}),
             button("Export audit CSV",download),button("+ Add staff",()=>navigate("security"),true)),
             split(card("Audit trail · latest 100",table(headers,rows,values)),
-              card("Active staff · recent accounts",table(["Name","Role","District"],staff,r=>[r.name||r.employee_id,r.role,r.district]),button("Manage access",()=>navigate("security")))));
+              card("Active staff · recent accounts",table(["Name","Role","District"],staff,r=>[r.name||r.employee_id,r.role,r.district]),button("Manage access",()=>navigate("security")))),
+            card("Employee territory assignment",table(["Employee","District","Block","Assigned villages"],territories,r=>[r.full_name,r.assigned_district,r.assigned_block,r.villages]),
+              ...(territories.length?[editor([["employee","Employee",territories.map(r=>[r.id,r.full_name+" · "+r.emp_code])],["district","District"],["block","Block"],["villages","Village names (comma separated)","textarea"]],"Save territory",v=>post("admin/employee-territory/"+v.employee,v))]:[empty("Create staff credentials before assigning territory.")])));
+
         }
         draw();
       } else {
@@ -505,5 +508,5 @@
       if(active()){errorMessage(root,error);root.append(button("Retry",refresh));}
     }
   }
-  window.SmartKrishiAdminPages = Object.freeze({loading,operations,dashboard,directory,reports,advisoryForm});
+  window.SmartKrishiAdminPages = Object.freeze({loading,operations,dashboard,directory,reports,advisoryForm,ui:Object.freeze({node,list,amount,sum,money,date,button,card,empty,table,status,stats,select,searchField,toolbar,chart,csvDownload})});
 })();
