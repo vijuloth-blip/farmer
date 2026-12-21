@@ -29,27 +29,15 @@ public class AuthController {
     private final AdminSecurityService secService;
     private final AuditLogService audit;
     private final TotpService totp;
-    private final FarmerLoginQuestion farmerQuestion;
 
     public AuthController(UserRepository userRepo, PasswordEncoder encoder, JwtService jwt,
-                          AdminSecurityService secService, AuditLogService audit, TotpService totp, FarmerLoginQuestion farmerQuestion) {
+                          AdminSecurityService secService, AuditLogService audit, TotpService totp) {
         this.userRepo = userRepo;
         this.encoder = encoder;
         this.jwt = jwt;
         this.secService = secService;
         this.audit = audit;
         this.totp = totp;
-        this.farmerQuestion = farmerQuestion;
-    }
-
-    @GetMapping("/auth/login-question")
-    public ResponseEntity<ApiResponse<FarmerLoginQuestion.Question>> farmerQuestion() {
-        var question = farmerQuestion.issue();
-        if (question == null) {
-            return ResponseEntity.status(429).cacheControl(CacheControl.noStore())
-                .body(ApiResponse.fail("Please wait before requesting another question"));
-        }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(question));
     }
 
     @PostMapping({"/auth/login", "/employee/auth/login", "/admin/auth/login"})
@@ -59,10 +47,6 @@ public class AuthController {
         String password = body.getOrDefault("password", "");
         String path = req.getRequestURI();
         boolean farmer = path.endsWith("/v1/auth/login");
-        if (!farmerQuestion.consume(body.get("questionId"), body.get("mathAnswer"))) {
-            return ResponseEntity.unprocessableEntity().body(ApiResponse.fail("Incorrect or expired answer"));
-        }
-
         User user = userRepo.findByEmailIgnoreCase(identifier)
                 .or(() -> userRepo.findByUsernameCodeIgnoreCase(identifier))
                 .or(() -> userRepo.findByMobileNumber(identifier))

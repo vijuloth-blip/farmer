@@ -612,6 +612,7 @@
   try {
     api = configuredApi();
     void loadRegistration();
+    el("login-status").textContent = "";
     el("login-fields").disabled = false;
   } catch (error) {
     el("login-status").textContent = error.message;

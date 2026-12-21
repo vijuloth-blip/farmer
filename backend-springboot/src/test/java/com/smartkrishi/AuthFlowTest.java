@@ -7,7 +7,6 @@ import com.smartkrishi.model.User;
 import com.smartkrishi.repository.UserRepository;
 import com.smartkrishi.service.AdminSecurityService;
 import com.smartkrishi.service.TotpService;
-import com.smartkrishi.service.FarmerLoginQuestion;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,9 +21,8 @@ class AuthFlowTest {
     private final JwtService jwt = mock(JwtService.class);
     private final AdminSecurityService security = mock(AdminSecurityService.class);
     private final TotpService totp = mock(TotpService.class);
-    private final FarmerLoginQuestion question = mock(FarmerLoginQuestion.class);
     private final AuthController auth =
-        new AuthController(users, passwords, jwt, security, mock(AuditLogService.class), totp, question);
+        new AuthController(users, passwords, jwt, security, mock(AuditLogService.class), totp);
 
     private User account(String role) {
         User u = new User();
@@ -41,8 +39,7 @@ class AuthFlowTest {
         var u = account("FARMER");
         var request = new MockHttpServletRequest("POST", "/api/v1/admin/auth/login");
         var body = Map.of("identifier", "test@example.test", "password", "test-passphrase",
-            "questionId", "fixture", "mathAnswer", "3");
-        when(question.consume("fixture", "3")).thenReturn(true);
+            "ignored", "ignored");
         var wrongRole = auth.login(body, request);
         assertEquals(403, wrongRole.getStatusCode().value());
         assertEquals("Admin privileges required", wrongRole.getBody().message());
@@ -73,46 +70,46 @@ class AuthFlowTest {
 
     @Test void farmerLoginDoesNotGrantAnAdminPortal() {
         account("FARMER");
-        when(question.consume("fixture", "3")).thenReturn(true);
         var request = new MockHttpServletRequest("POST", "/api/v1/admin/auth/login");
         assertEquals(403, auth.login(Map.of("identifier", "test@example.test",
-            "password", "test-passphrase", "questionId", "fixture", "mathAnswer", "3"), request).getStatusCode().value());
+            "password", "test-passphrase"), request).getStatusCode().value());
         verifyNoInteractions(jwt);
     }
 
     @Test void signInDoesNotRequireAuthenticatorEvenWhenMfaPolicyWouldRequireIt() {
         User u = account("FARMER");
         when(security.effective2fa(eq(u), any())).thenReturn(true);
-        when(question.consume("fixture", "3")).thenReturn(true);
         var request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
         assertEquals(200, auth.login(Map.of("identifier", "test@example.test",
-            "password", "test-passphrase", "questionId", "fixture", "mathAnswer", "3"), request).getStatusCode().value());
+            "password", "test-passphrase"), request).getStatusCode().value());
         verify(jwt).issueAccessToken(u, false);
         verifyNoInteractions(totp);
     }
 
-    @Test void enrolledAccountCanSignInWithPasswordWithoutAuthenticatorChallenge() {
+    @Test void enrolledAccountRequiresAuthenticatorCode() {
         User u = account("FARMER");
         u.setMfaEnrolled(true);
         u.setMfaSecretEnc("encrypted-fixture");
         when(security.effective2fa(eq(u), any())).thenReturn(true);
-        when(question.consume("fixture", "3")).thenReturn(true);
         var request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
-        var result = auth.login(Map.of("identifier", "test@example.test",
-            "password", "test-passphrase", "questionId", "fixture", "mathAnswer", "3"), request);
+        var result = auth.login(Map.of("identifier", "test@example.test", "password", "test-passphrase"), request);
         assertEquals(200, result.getStatusCode().value());
+        assertEquals(true, result.getBody().data().get("mfaRequired"));
+        when(totp.verifyCode("encrypted-fixture", "123456")).thenReturn(true);
+        result = auth.login(Map.of("identifier", "test@example.test", "password", "test-passphrase", "otp", "123456"), request);
         assertEquals("test-token", result.getBody().data().get("token"));
-        verify(jwt).issueAccessToken(u, false);
-        verifyNoInteractions(totp);
+        verify(jwt).issueAccessToken(u, true);
     }
 
-    @Test void allThreePortalsRequireTheInteractionCheck() {
+    @Test void allThreePortalsAcceptPasswordWithoutInteractionCheck() {
+        User u = account("FARMER");
         for (String route : new String[]{"/auth/login", "/employee/auth/login", "/admin/auth/login"}) {
             var request = new MockHttpServletRequest("POST", "/api/v1" + route);
-            assertEquals(422, auth.login(Map.of("identifier", "test@example.test",
-                "password", "test-passphrase"), request).getStatusCode().value());
+            int expected = route.equals("/auth/login") ? 200 : 403;
+            assertEquals(expected, auth.login(Map.of("identifier", "test@example.test", "password", "test-passphrase"), request).getStatusCode().value());
         }
-        verifyNoInteractions(users, passwords, jwt, totp);
+        assertEquals("FARMER", u.getRole());
+        verify(passwords, times(3)).matches("test-passphrase", "test-hash");
     }
 
 }
