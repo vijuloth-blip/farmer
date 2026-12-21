@@ -95,6 +95,46 @@
     }
     return sent;
   }
+  function parseCsv(text) {
+    const rows=[];let row=[],cell="",quoted=false;
+    for(let i=0;i<text.length;i++){
+      const c=text[i];
+      if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}
+      else if(!quoted&&c===','){row.push(cell);cell="";}
+      else if(!quoted&&(c==='\n'||c==='\r')){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell="";}
+      else cell+=c;
+    }
+    if(quoted)throw new Error("Check CSV quoting.");
+    row.push(cell);if(row.some(v=>v.trim()))rows.push(row);
+    if(rows.length<2||rows.length>201)throw new Error("CSV needs a header and 1–200 data rows.");
+    const header=rows.shift().map(x=>x.trim().toLowerCase().replace(/^﻿/,""));
+    if(new Set(header).size!==header.length)throw new Error("Duplicate CSV headers.");
+    return rows.map(r=>{if(r.length!==header.length)throw new Error("CSV row has the wrong number of columns.");return Object.fromEntries(header.map((h,i)=>[h,r[i].trim()]));});
+  }
+  function csvImport(name,columns,validate,save) {
+    const wrapper=card(name,node("p","Required headers: "+columns.join(", ")));
+    const input=node("input");input.type="file";input.accept=".csv,text/csv";
+    const preview=node("div");const notice=node("p","","portal-status");
+    wrapper.append(input,preview,notice);
+    input.addEventListener("change",async()=>{
+      preview.replaceChildren();
+      try{
+        const file=input.files[0];if(!file)return;
+        if(file.size>512000)throw new Error("CSV must be smaller than 500 KB.");
+        const rows=parseCsv(await file.text()).map((row,i)=>{
+          for(const col of columns)if(!(col in row))throw new Error("Missing header "+col);
+          validate(row,i+2);return row;
+        });
+        preview.append(table(columns,rows.slice(0,15),row=>columns.map(c=>row[c])),node("p",rows.length+" validated rows"));
+        const go=button("Save "+rows.length+" records",async()=>{
+          if(!confirm("Save the validated rows?"))return;go.disabled=true;let saved=0;
+          try{for(const row of rows){await save(row);saved++;}notice.textContent=saved+" records saved. Refresh to see them.";}
+          catch(e){notice.textContent=saved+" saved before the first failure: "+e.message+". Check existing records before importing remaining rows.";}
+        },true);preview.append(go);
+      }catch(e){notice.textContent=e.message;}
+    });
+    return wrapper;
+  }
   async function mount(page,root,request,navigate,active,role,onProfile,onSignOut){
     if(!allowed(page,role)){
       root.replaceChildren(card("Access for "+role.replaceAll("_"," "),empty("This module is available to the assigned specialist role.")));return;
@@ -110,12 +150,23 @@
     try {
       if(page==="overview"){
         const d=await get(endpoints[page]);if(!active())return;onProfile(d.profile);
+        if(role==="MANDI_OPERATOR"){
+          const rates=await get("employee/mandi-entry");if(!active())return;
+          present(toolbar(button("+ Add commodity",()=>navigate("mandi-entry"),true)),stats([["Commodity records",rates.length],["Draft rates",rates.filter(x=>x.status==="DRAFT").length],["Published rates",rates.filter(x=>x.status==="VERIFIED").length],["Arrivals",sum(rates,"arrivals_qtl")+" qtl"]]),grid(card("Recent mandi entries",table(["Yard","Commodity","Date","Modal ₹/qtl","Status"],rates.slice(0,15),r=>[r.yard_name,r.commodity,date(r.market_date),r.modal_price,status(r.status)])),card("Market quick actions",button("Enter or publish rates",()=>navigate("mandi-entry")),button("Open field reports",()=>navigate("reports")))));
+          return;
+        }
+        if(role==="SOIL_LAB_TECH"){
+          const samples=await get("employee/soil-labs");if(!active())return;
+          present(toolbar(button("+ Register soil sample",()=>navigate("soil-labs"),true)),stats([["Assigned farmers",d.counts.assigned],["Samples registered",samples.length],["Soil cards issued",samples.filter(x=>x.status==="CARD_ISSUED").length],["Awaiting results",samples.filter(x=>!x.published_at).length]]),grid(card("Sample workload",table(["Sample","Farmer","Lab","Status"],samples.slice(0,15),r=>[r.sample_code,r.farmer_name,r.lab_hub,status(r.status)])),card("Lab quick actions",button("Enter lab results",()=>navigate("soil-labs")),button("Soil support tickets",()=>navigate("tickets")))));
+          return;
+        }
         const requests=list(d.requests),tickets=list(d.tickets),visits=list(d.visits);
         const open=requests.filter(r=>!["APPROVED","RESOLVED","FULFILLED","REJECTED"].includes(r.status));
         const quick=node("div",null,"employee-quick");
         for(const [p,title] of [["farmers","Verify pending KYC"],["inspections","Log field visit"],["mandi-entry","Enter APMC rates"],["soil-labs","Register soil sample"],["tickets","Review farmer tickets"]])if(allowed(p,role))quick.append(button(title,()=>navigate(p)));
         present(toolbar(node("span",[d.profile.block,d.profile.district].filter(Boolean).join(" · ")),...(allowed("inspections",role)?[button("+ Log field visit",()=>navigate("inspections"),true)]:[])),
           stats([["Assigned farmers",d.counts.assigned],["Today's field visits",visits.length],["Pending KYC / requests",Number(d.counts.pending)+open.length],["Open farmer tickets",tickets.filter(r=>r.status!=="RESOLVED").length]]),
+          ...(Number(d.counts.assigned)===0?[card("Territory assignment",empty("No farmer records are assigned. Review your assigned villages in Profile; your administrator manages territory assignments."),button("Open profile",()=>navigate("profile")))]:[]),
           grid(card("Weekly block workload & completions",chart(list(d.workload),r=>date(r.day),r=>amount(r.visits)),table(["Day","Visits","Completed"],list(d.workload),r=>[date(r.day),r.visits,r.completed])),card("Today's route & visits",table(["Visit","Farmer","Audit type","Status"],visits,r=>[r.visit_code,r.farmer_name,r.audit_type,status(r.status)]))),
           grid(card("Urgent farmer requests",table(["Farmer","Request","Priority","Status"],open.slice(0,10),r=>[r.farmer_name,r.title,status(r.priority),status(r.status)],()=>button("Review",()=>navigate("queue")))),card("Block quick actions",quick)));
       } else if(page==="farmers"){
@@ -188,15 +239,33 @@
         const rows=await get(endpoints[page]);if(!active())return;
         const draft=form([["yard","APMC yard"],["date","Market date","date",new Date().toISOString().slice(0,10)],["commodity","Commodity"],["variety","Variety"],["arrivals","Arrivals (qtl)","number"],["min","Min price (₹/qtl)","number"],["max","Max price (₹/qtl)","number"],["modal","Modal price (₹/qtl)","number"],["msp","MSP (₹/qtl)","number","",false],["slip","Auction slip reference (required for outlier)","text","",false]],"Save commodity draft",async b=>{await post("employee/mandi-entry",b);refresh();});
         const panel=card("Publish & audit summary",details([["Draft entries",rows.filter(r=>r.status!=="VERIFIED").length],["Published entries",rows.filter(r=>r.status==="VERIFIED").length],["Total recorded arrivals",sum(rows,"arrivals_qtl")+" qtl"],["Source","Officer entry"]]),draft);
+        panel.append(csvImport("Bulk CSV import · draft preview",["yard","date","commodity","variety","arrivals","min","max","modal"],(r,i)=>{
+          if(!r.yard||!r.commodity||!r.variety||!/^\d{4}-\d{2}-\d{2}$/.test(r.date))throw new Error("Check text or date in row "+i);
+          for(const k of ["arrivals","min","max","modal"])if(r[k]===""||!Number.isFinite(Number(r[k]))||Number(r[k])<0)throw new Error("Invalid "+k+" in row "+i);
+          if(Number(r.min)>Number(r.modal)||Number(r.modal)>Number(r.max))throw new Error("Min ≤ modal ≤ max required in row "+i);
+        },r=>post("employee/mandi-entry",r)));
         const publish=r=>button("Publish verified rate",async()=>{if(!confirm("Publish this verified auction rate to the Farmer portal?"))return;try{await post("employee/mandi-entry/"+r.id+"/publish",{});refresh();}catch(e){feedback.textContent=e.message;}},true);
         present(toolbar(button("+ Add commodity",()=>panel.scrollIntoView(),true)),grid(card("Commodity rate sheet",table(["Market / date","Commodity","Arrivals qtl","Min ₹","Max ₹","Modal ₹","MSP ₹","Variance %","Status"],rows,r=>[r.yard_name+" · "+date(r.market_date),r.commodity,r.arrivals_qtl,r.min_price,r.max_price,r.modal_price,r.msp_price,r.dod_pct,status(r.status)],r=>role==="MANDI_OPERATOR"&&!["VERIFIED","OUTLIER_FLAGGED"].includes(r.status)?publish(r):node("span","—"))),panel));
       }
       else if(page==="soil-labs"){
         const [rows,directory]=await Promise.all([get(endpoints[page]),get("employee/farmers")]);if(!active())return;
         const panel=card("NPK result & recommendation",empty("Choose a sample to review or enter test results."));
+        const imported=new Map();
+        if(role==="SOIL_LAB_TECH"){
+          const loader=node("input");loader.type="file";loader.accept=".csv,text/csv";
+          const importStatus=node("p","","portal-status");
+          loader.addEventListener("change",async()=>{try{
+            const file=loader.files[0];if(!file)return;
+            if(file.size>512000)throw new Error("CSV too large.");
+            const records=parseCsv(await file.text());
+            for(const r of records){if(!rows.some(s=>s.sample_code===r.sample_code&&!s.published_at))throw new Error("Unknown or published sample ID "+r.sample_code);for(const k of ["ph","oc","n","p","k","zn"])if(!r[k]||!Number.isFinite(Number(r[k]))||Number(r[k])<0)throw new Error("Invalid "+k+" for "+r.sample_code);}
+            imported.clear();for(const r of records)imported.set(r.sample_code,r);importStatus.textContent=records.length+" sample results loaded for review. Select the sample to review and publish.";
+          }catch(e){importStatus.textContent=e.message;}});
+          panel.append(node("p","CSV columns: sample_code,ph,oc,n,p,k,zn,recommendation"),loader,importStatus);
+        }
         function review(r){
           panel.replaceChildren(node("h2",r.sample_code),status(r.status),details([["Farmer",r.farmer_name],["Plot",r.plot_name],["Lab",r.lab_hub],["Collection date",date(r.collected_at)],["pH",r.ph_val],["Organic carbon %",r.org_carbon_pct],["N kg/ha",r.n_kg_ha],["P kg/ha",r.p_kg_ha],["K kg/ha",r.k_kg_ha],["Zn ppm",r.zn_ppm],["Recommendation",r.recommendation_en]]));
-          if(role==="SOIL_LAB_TECH"&&!r.published_at)panel.append(form([["ph","pH","number"],["oc","Organic carbon (%)","number"],["n","Nitrogen (kg/ha)","number"],["p","Phosphorus (kg/ha)","number"],["k","Potassium (kg/ha)","number"],["zn","Zinc (ppm)","number"],["recommendation","Lab-verified soil recommendation","textarea"]],"Publish soil health card",async b=>{await post("employee/soil-labs/"+r.id+"/publish",b);refresh();}));
+          if(role==="SOIL_LAB_TECH"&&!r.published_at)panel.append(form([["ph","pH","number",imported.get(r.sample_code)?.ph||""],["oc","Organic carbon (%)","number",imported.get(r.sample_code)?.oc||""],["n","Nitrogen (kg/ha)","number",imported.get(r.sample_code)?.n||""],["p","Phosphorus (kg/ha)","number",imported.get(r.sample_code)?.p||""],["k","Potassium (kg/ha)","number",imported.get(r.sample_code)?.k||""],["zn","Zinc (ppm)","number",imported.get(r.sample_code)?.zn||""],["recommendation","Lab-verified soil recommendation","textarea",imported.get(r.sample_code)?.recommendation||""]],"Publish soil health card",async b=>{await post("employee/soil-labs/"+r.id+"/publish",b);refresh();}));
           if(r.published_at)panel.append(button("Print soil health card",()=>window.print()));
         }
         const intake=card("Register soil sample");
