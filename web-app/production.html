@@ -9,12 +9,12 @@
   <title>Sign in · Smart Krishi</title>
   <link rel="preconnect" href="https://farmer-api-90h0.onrender.com" crossorigin />
   <link rel="stylesheet" href="css/styles.css" />
-  <link rel="stylesheet" href="css/production.css?v=farmer-20261221b" />
+  <link rel="stylesheet" href="css/production.css?v=farmer-20261221c" />
   <script defer src="js/admin-security.js?v=menu-20261221"></script>
   <script defer src="js/admin-pages.js?v=farmer-20261221b"></script>
   <script defer src="js/employee-pages.js?v=farmer-20261221b"></script>
   <script defer src="js/farmer-pages.js?v=farmer-20261221b"></script>
-  <script defer src="js/production.js?v=farmer-20261221b"></script>
+  <script defer src="js/production.js?v=farmer-20261221c"></script>
 </head>
 <body class="secure-web">
   <main class="secure-main">
@@ -57,11 +57,6 @@
             <div class="field" id="staff-password-field" hidden>
               <label class="label" for="staff-new-password">Choose a new password (12+ characters)</label>
               <input class="input" id="staff-new-password" type="password" autocomplete="new-password" />
-            </div>
-            <div class="field" id="math-field" hidden>
-              <label class="label" id="math-label" for="math-answer">Security check</label>
-              <input class="input" id="math-answer" inputmode="numeric" maxlength="2" autocomplete="off" />
-              <button class="btn" id="reload-question" type="button">New question</button>
             </div>
             <button type="submit" id="submit-login" class="btn btn-primary">Sign in</button>
           </fieldset>
