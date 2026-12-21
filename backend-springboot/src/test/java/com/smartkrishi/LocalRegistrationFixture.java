@@ -117,9 +117,11 @@ public class LocalRegistrationFixture {
                 return;
             }
             var code = (Map)call(verify,approval,owner,200).get("data");
-            call(verify,approval,owner,409);
+            var reissuedCode = (Map)call(verify,approval,owner,200).get("data");
+            assertNotEquals(code.get("activationCode"),reissuedCode.get("activationCode"));
             String activate = "auth/registration/activate";
-            var created = (Map)call(activate,code,null,200).get("data");
+            call(activate,code,null,400);
+            var created = (Map)call(activate,reissuedCode,null,200).get("data");
             assertFalse(created.containsKey("token"));
             String farmer = login("",(String)created.get("farmerId"),200);
             assertEquals("FARMER",((Map)call("session",null,farmer,200).get("data")).get("role"));

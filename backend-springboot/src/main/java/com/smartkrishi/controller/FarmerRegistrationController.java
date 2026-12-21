@@ -130,7 +130,8 @@ public class FarmerRegistrationController {
         reviewer(auth);
         var requests = db.queryForList("""
             SELECT id, full_name, mobile, district, state_name, village, taluk, acreage, status, submitted_at,
-                   (status = 'PENDING' OR expires_at <= now() OR attempts >= 5) AS reviewable
+                   (status IN ('PENDING','VERIFIED')) AS reviewable,
+                   (status = 'VERIFIED' AND expires_at > now() AND attempts < 5) AS code_issued
             FROM farmer_registration WHERE status <> 'ACTIVE' ORDER BY submitted_at
             """);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(requests));
@@ -156,9 +157,9 @@ public class FarmerRegistrationController {
         int count = db.update("""
             UPDATE farmer_registration SET status='VERIFIED', verified_by=?, verified_at=now(),
                 token_hash=?, expires_at=now()+interval '30 minutes', attempts=0, enrollment_enc=NULL
-            WHERE id=? AND (status='PENDING' OR (status='VERIFIED' AND (expires_at<=now() OR attempts>=5)))
+            WHERE id=? AND status IN ('PENDING','VERIFIED')
             """, actor.getId(), crypto.sha256Hex(handover), id);
-        if (count != 1) return ResponseEntity.status(409).body(ApiResponse.fail("Not pending or already issued"));
+        if (count != 1) return ResponseEntity.status(409).body(ApiResponse.fail("Registration is no longer eligible for verification"));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(Map.of("activationCode", handover)));
     }
 

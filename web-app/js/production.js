@@ -663,16 +663,25 @@
       list.textContent = result.body.data.length ? "" : "No applications awaiting activation.";
       for (const row of result.body.data) {
         const card = document.createElement("article");
-        card.textContent = [row.full_name,row.mobile,row.village,row.taluk,row.district,row.state_name,row.status].join(" · ");
+        card.append(elNode("strong",row.full_name||"Farmer applicant"));
+        card.append(elNode("p","Registered phone: "+(row.mobile||"Not recorded")));
+        const location=[row.village,row.taluk,row.district,row.state_name].filter(Boolean).join(" · ");
+        if(location)card.append(elNode("p","Location: "+location));
+        card.append(elNode("p",row.status==="VERIFIED"
+          ? row.code_issued ? "Status: VERIFIED · a private code is active." : "Status: VERIFIED · the previous private code expired or was locked."
+          : "Status: "+(row.status||"PENDING")));
+        if(row.status==="VERIFIED"&&row.code_issued)card.append(elNode("p","Reissuing replaces the current code and invalidates it immediately."));
         list.append(card);
         if (!registration.inPerson || !row.reviewable) continue;
         const label = document.createElement("label");
         const check = document.createElement("input");
         check.type = "checkbox";
-        label.append(check," I verified identity and phone ownership in person.");
+        label.append(check,row.status==="VERIFIED"
+          ? " I verified identity and phone ownership in person; replace the previous code."
+          : " I verified identity and phone ownership in person.");
         const button = document.createElement("button");
         button.className = "btn btn-primary";
-        button.textContent = "Approve and issue private code";
+        button.textContent = row.status==="VERIFIED" ? "Reissue private code" : "Approve and issue private code";
         button.disabled = true;
         check.onchange = () => { button.disabled = !check.checked; };
         const passwordLabel=elNode("label","Confirm administrator password");
@@ -690,7 +699,8 @@
             pass.value="";
             if (session !== current || sequence!==pageRenderSequence) return;
             if (!res.ok) throw new Error();
-            output.textContent = "Hand over privately now. Valid 30 minutes. " + res.body.data.activationCode;
+            output.textContent = (row.status==="VERIFIED"?"New code issued; previous code is invalid. ":"")+
+              "Hand over privately now. Valid 30 minutes. " + res.body.data.activationCode;
             button.textContent = "Hide code";
             button.disabled = false;
             button.onclick = () => card.remove();
