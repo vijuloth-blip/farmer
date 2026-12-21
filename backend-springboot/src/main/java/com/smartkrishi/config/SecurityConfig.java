@@ -47,13 +47,13 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Allow only internal error dispatches so a server error cannot turn into a misleading 403.
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
-                .requestMatchers("/", "/production.html", "/css/production.css", "/css/styles.css", "/js/production.js", "/js/admin-security.js", "/js/admin-pages.js").permitAll()
+                .requestMatchers("/", "/production.html", "/css/production.css", "/css/styles.css", "/js/production.js", "/js/admin-security.js", "/js/admin-pages.js", "/js/employee-pages.js").permitAll()
                 .requestMatchers("/actuator/health", "/swagger-ui/**", "/v3/api-docs/**",
                                  "/api/v1/auth/**", "/api/v1/employee/auth/**", "/api/v1/admin/auth/**",
                                  "/api/v1/market/**").permitAll()
                 .requestMatchers("/api/v1/farmer/**").hasRole("FARMER")
                 .requestMatchers("/api/v1/employee/**").hasAnyRole(
-                    "FIELD_OFFICER", "AGRONOMIST", "MANDI_OPERATOR", "SOIL_LAB_TECH", "BLOCK_OFFICER", "DISTRICT_ADMIN", "SUPER_ADMIN")
+                    "FIELD_OFFICER", "AGRONOMIST", "MANDI_OPERATOR", "SOIL_LAB_TECH", "BLOCK_OFFICER")
                 .requestMatchers("/api/v1/admin/security/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "DISTRICT_ADMIN")
                 // Legacy ADMIN accounts may use the read-only admin portal endpoints.
                 // /admin/security/** is matched above and remains limited to scoped admins.

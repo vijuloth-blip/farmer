@@ -43,6 +43,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 User user = userRepo.findById(userId).orElse(null);
                 if (user != null
                         && "ACTIVE".equalsIgnoreCase(user.getStatus())
+                        && (!com.smartkrishi.common.RoleHierarchy.STAFF_ROLES.contains(user.getRole()) || (user.isMfaEnrolled() && !user.isForcePasswordChange() && claims.get("stepUpExp") != null))
                         && tokenVersion != null
                         && tokenVersion == user.getTokenVersion()) {
                     var auth = new UsernamePasswordAuthenticationToken(

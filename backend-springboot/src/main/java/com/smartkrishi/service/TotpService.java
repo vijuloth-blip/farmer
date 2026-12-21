@@ -29,6 +29,8 @@ public class TotpService {
         return crypto.encryptSecret(sb.toString());
     }
 
+    public String enrollmentKey(String encryptedSecret) { return crypto.decryptSecret(encryptedSecret); }
+
     public boolean verifyCode(String encryptedSecret, String code) {
         if (encryptedSecret == null || code == null || !code.matches("\\d{6}")) return false;
         String base32Secret = crypto.decryptSecret(encryptedSecret);

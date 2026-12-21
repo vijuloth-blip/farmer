@@ -64,26 +64,6 @@ class PortalSummaryController {
                 .body(ApiResponse.fail("Locked past record cannot be edited directly. Submit a Request Past Record Update instead."));
     }
 
-    // ---- Employee: Pre-verify request (cannot unlock locked past record directly) ----
-    @PostMapping("/employee/requests/{id}/verify")
-    public ApiResponse<PresentRequirement> employeeVerifyReq(@PathVariable Long id,
-                                                             @RequestBody Map<String, String> body,
-                                                             Authentication auth, HttpServletRequest req) {
-        User u = (User) auth.getPrincipal();
-        PresentRequirement pr = reqRepo.findById(id).orElseThrow(() -> new IllegalArgumentException("Requirement not found"));
-        if (!u.getId().equals(pr.getAssignedOfficerId()) || !"ASSIGNED".equals(pr.getStatus()))
-            throw new org.springframework.security.access.AccessDeniedException("Active assignment required");
-        String oldStatus = pr.getStatus();
-        String decision = body.getOrDefault("decision", "FORWARD");
-        pr.setStatus("HOLD".equalsIgnoreCase(decision) ? "HOLD_INFO" : "PRE_VERIFIED");
-        pr.setNotes(body.getOrDefault("notes", ""));
-        reqRepo.save(pr);
-        auditLogService.append(u.getId(), u.getRole(), u.getUsernameCode(), null,
-                "PRE_VERIFY_REQUEST", "PRESENT_REQUIREMENT", pr.getReqCode(),
-                oldStatus, pr.getStatus(), pr.getNotes(), req.getRemoteAddr());
-        return ApiResponse.ok("Verification recorded", pr);
-    }
-
     // ---- Admin: Atomic Locked-Record Final Unlock (optimistic lock + mandatory note) ----
     @GetMapping("/admin/past-audits")
     public ApiResponse<?> getPastAuditRequests(Authentication auth, @RequestParam(defaultValue = "0") int page,

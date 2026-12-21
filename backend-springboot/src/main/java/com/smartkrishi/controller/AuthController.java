@@ -99,6 +99,40 @@ public class AuthController {
             return ResponseEntity.status(403).body(ApiResponse.fail("Temporary password expired; request Admin reset", List.of("TEMP_PASSWORD_EXPIRED")));
         }
 
+        boolean employee = path.contains("/employee/");
+        if (employee) {
+            if (body.get("staffRole") != null && !user.getRole().equals(body.get("staffRole")))
+                return ResponseEntity.status(403).body(ApiResponse.fail("Employee role mismatch", List.of("PORTAL_MISMATCH")));
+            String otp = body.getOrDefault("otp", "");
+            if (!user.isMfaEnrolled() && otp.isBlank()) {
+                if (user.getMfaSecretEnc() == null) {
+                    user.setMfaSecretEnc(totp.generateEncryptedSecret());
+                    userRepo.save(user);
+                }
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok("Set up authenticator",Map.of(
+                        "setupKey",totp.enrollmentKey(user.getMfaSecretEnc()),"forcePasswordChange",user.isForcePasswordChange(),"mfaRequired",true)));
+            }
+            if (otp.isBlank())
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok("Authenticator required",Map.of("mfaRequired",true,"forcePasswordChange",user.isForcePasswordChange())));
+            if (!totp.verifyCode(user.getMfaSecretEnc(),otp)) {
+                recordFailure(user,req);
+                return ResponseEntity.status(401).body(ApiResponse.fail("Invalid authenticator code",List.of("INVALID_OTP")));
+            }
+            if(user.isForcePasswordChange()){
+                String next=body.getOrDefault("newPassword","");
+                if(next.length()<12 || next.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72 || encoder.matches(next,user.getPasswordHash()))
+                    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok("Choose a new password",Map.of("mfaRequired",true,"forcePasswordChange",true)));
+                user.setPasswordHash(encoder.encode(next));
+                user.setForcePasswordChange(false);
+                user.setPasswordChangedAt(LocalDateTime.now());
+                user.setTempPasswordExpiresAt(null);
+                user.setTokenVersion(user.getTokenVersion()+1);
+            }
+            if(!user.isMfaEnrolled()){
+                user.setMfaEnrolled(true);
+                user.setTokenVersion(user.getTokenVersion()+1);
+            }
+        }
         if (user.isForcePasswordChange()) {
             return ResponseEntity.status(403).body(ApiResponse.fail("Contact your administrator to change your password", List.of("PASSWORD_CHANGE_REQUIRED")));
         }
@@ -106,7 +140,7 @@ public class AuthController {
         user.setLockedUntil(null);
         userRepo.save(user);
 
-        String token = jwt.issueAccessToken(user, false);
+        String token = jwt.issueAccessToken(user, employee);
         return ResponseEntity.ok(ApiResponse.ok("Login successful", Map.of(
                 "token", token,
                 "role", user.getRole(),

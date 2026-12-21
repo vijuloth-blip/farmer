@@ -20,6 +20,6 @@ public class PortalSchemaInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        new ResourceDatabasePopulator(new ClassPathResource("admin-portal-schema.sql")).execute(dataSource);
+        new ResourceDatabasePopulator(new ClassPathResource("admin-portal-schema.sql"), new ClassPathResource("employee-portal-schema.sql")).execute(dataSource);
     }
 }
