@@ -294,10 +294,11 @@
 
   async function preloadMenus(account) {
     const paths = roleMenuKey(account.role)==="FARMER"
-      ? window.SmartKrishiFarmerPages.paths.filter(p=>p!=="farmer/dashboard").slice(0,2)
+      ? window.SmartKrishiFarmerPages.paths.filter(p=>p!=="farmer/dashboard").slice(0,1)
       : roleMenuKey(account.role)==="EMPLOYEE"
-        ? window.SmartKrishiEmployeePages.paths(account.role).filter(p=>p!=="employee/field-dashboard").slice(0,2)
-        : [...new Set(Object.values(menuReads).flat())].filter(p=>p!=="admin/overview").slice(0,2);
+        ? window.SmartKrishiEmployeePages.paths(account.role).filter(p=>p!=="employee/field-dashboard").slice(0,1)
+        : [...new Set(Object.values(menuReads).flat())].filter(p=>p!=="admin/overview").slice(0,1);
+    // Keep background traffic below the Neon pool limit when several roles sign in together.
     await Promise.all(paths.map(path=>sessionRequest(account,path).catch(()=>null)));
   }
 
