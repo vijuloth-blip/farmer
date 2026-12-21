@@ -157,7 +157,7 @@
   }
 
   const portalMenus = Object.freeze({
-    FARMER: [["overview","⌂","Dashboard"],["crops","◈","My Crops & Plots"],["history","▣","Past Problems & History"],["requirements","＋","Present Requirements"],["future","↗","Future Planner"],["ledger","₹","Expense & Revenue Ledger"],["market","⌁","Market Trends"],["guidance","✦","Schemes & Crop Guidance"],["profile","◉","Profile & Settings"]],
+    FARMER: [["overview","⌂","Dashboard"],["crops","◈","Crops"],["history","▣","Past Audit"],["requirements","＋","Present"],["future","↗","Future"],["ledger","₹","Ledger"],["market","⌁","Mandi"],["guidance","✦","Schemes"]],
     EMPLOYEE: [["overview","⌂","Dashboard"],["farmers","♙","Farmers"],["inspections","▣","Inspections"],["queue","＋","Requests"],["tickets","◉","Tickets"],["mandi-entry","⌁","Mandi Entry"],["soil-labs","◈","Soil & Labs"],["reports","▤","Reports"]],
     ADMIN: [["overview","⌂","Dashboard"],["farmers","♙","Farmers"],["past-audits","▣","Past Audits"],["requirements","＋","Req. Queue"],["future-plan","↗","Future Plan"],["market","⌁","Market"],["reports","▤","Reports"],["roles-logs","◷","Roles & Logs"],["security","⬡","Security"]],
   });
@@ -203,7 +203,14 @@
   function cardSection(title,children){const card=elNode("section",null,"portal-card");card.append(elNode("h2",title,"portal-card-title"),...children);return card;}
   function itemsCards(items,titleFn,detailFn){if(!items.length)return empty("No records saved yet","Saved information will appear here when available.");const wrap=elNode("div",null,"portal-list-cards");items.forEach(x=>{const c=elNode("article",null,"portal-list-card");c.append(elNode("strong",titleFn(x)),elNode("p",detailFn(x)));wrap.append(c);});return wrap;}
   function roleMenuKey(role){return roles[role]==="Farmer"?"FARMER":roles[role]==="Employee"?"EMPLOYEE":"ADMIN";}
-  function buildPortalNav(role){const nav=el("portal-nav");nav.replaceChildren();const key=roleMenuKey(role);portalMenus[key].forEach(([page,icon,label])=>{const b=elNode("button",null,"portal-nav-button");b.type="button";b.dataset.page=page;b.setAttribute("aria-current",page==="overview"?"page":"false");b.append(elNode("span",icon,"portal-nav-icon"),elNode("span",label));b.addEventListener("click",()=>void renderPage(page));nav.append(b);});el("portal-role-label").textContent=key==="FARMER"?"Farmer workspace":key==="EMPLOYEE"?"Field staff workspace":"Admin Command Portal";el("portal-eyebrow").textContent=key==="ADMIN"?"DISTRICT COMMAND & GOVERNANCE":"FARM OPERATIONS";el("settings-button").hidden=key==="FARMER";}
+  function buildPortalNav(role){const nav=el("portal-nav");nav.replaceChildren();const key=roleMenuKey(role);portalMenus[key].forEach(([page,icon,label])=>{const b=elNode("button",null,"portal-nav-button");b.type="button";b.dataset.page=page;b.setAttribute("aria-current",page==="overview"?"page":"false");b.append(elNode("span",icon,"portal-nav-icon"),elNode("span",label));b.addEventListener("click",()=>void renderPage(page));nav.append(b);});el("portal-role-label").textContent=key==="FARMER"?"Farmer workspace":key==="EMPLOYEE"?"Field staff workspace":"Admin Command Portal";el("portal-eyebrow").textContent=key==="ADMIN"?"DISTRICT COMMAND & GOVERNANCE":"FARM OPERATIONS";el("settings-button").hidden=false;
+    const bottom=el("farmer-bottom-nav");bottom.replaceChildren();bottom.hidden=key!=="FARMER";
+    el("portal-view").classList.toggle("farmer-workspace",key==="FARMER");
+    if(key==="FARMER"){
+      for(const [page,icon,label] of [["overview","⌂","Home"],["crops","◈","Crops"],["ledger","₹","Expenses"],["market","⌁","Market"],["profile","◉","Profile"]]){
+        const b=elNode("button",null,"farmer-mobile-button");b.type="button";b.dataset.page=page;b.append(elNode("span",icon),elNode("small",label));b.onclick=()=>void renderPage(page);bottom.append(b);
+      }
+    }}
   async function loadPortalData() {
     const account=session;
     if(!account)return;
@@ -272,7 +279,7 @@
   }
 
   async function preloadMenus(account) {
-    const paths = roleMenuKey(account.role)==="EMPLOYEE" ? window.SmartKrishiEmployeePages.paths(account.role).filter(p=>p!=="employee/field-dashboard") : [...new Set(Object.values(menuReads).flat())].filter(p=>p!=="admin/overview");
+    const paths = roleMenuKey(account.role)==="FARMER" ? window.SmartKrishiFarmerPages.paths.filter(p=>p!=="farmer/dashboard") : roleMenuKey(account.role)==="EMPLOYEE" ? window.SmartKrishiEmployeePages.paths(account.role).filter(p=>p!=="employee/field-dashboard") : [...new Set(Object.values(menuReads).flat())].filter(p=>p!=="admin/overview");
     // Keep the active menu responsive by limiting background work.
     const run = async () => {
       while(session===account && paths.length) {
@@ -286,11 +293,10 @@
   async function refreshActivePage() {
     if (!session) return;
     session.reads.clear();
-    if(roleMenuKey(session.role)!=="FARMER") await renderPage(activePage);
-    else await loadPortalData();
+    await renderPage(activePage);
   }
 
-  async function renderPage(page){if(!session)return;const sequence=++pageRenderSequence;activePage=page;const admin=roleMenuKey(session.role)==="ADMIN";el("portal-title").textContent=page==="overview"&&admin?"District Command Dashboard":pageInfo[page]?.[0]||"Portal";el("portal-page-subtitle").textContent=pageInfo[page]?.[1]||"";el("portal-status").textContent="";el("portal-nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));el("settings-button").setAttribute("aria-current",page==="settings"?"page":"false");const c=el("portal-content");c.replaceChildren();
+  async function renderPage(page){if(!session)return;const sequence=++pageRenderSequence;activePage=page;const admin=roleMenuKey(session.role)==="ADMIN";el("portal-title").textContent=page==="overview"&&admin?"District Command Dashboard":pageInfo[page]?.[0]||"Portal";el("portal-page-subtitle").textContent=pageInfo[page]?.[1]||"";el("portal-status").textContent="";el("portal-nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));el("settings-button").setAttribute("aria-current",["settings","profile"].includes(page)?"page":"false");el("farmer-bottom-nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));const c=el("portal-content");c.replaceChildren();
     if(page!=="security"){unmountAdminSecurity?.();unmountAdminSecurity=null;}
     el("reviews").hidden=true;
     el("review-list").replaceChildren();
@@ -308,6 +314,23 @@
         throw error;
       }
     };
+    if(roleMenuKey(account.role)==="FARMER") {
+      const actual=page==="settings"?"profile":page;
+      el("portal-title").textContent=window.SmartKrishiFarmerPages.titles[actual]||"Farmer workspace";
+      el("portal-page-subtitle").textContent="Your farm records and agriculture services";
+      el("portal-eyebrow").textContent="SMART KRISHI · FARM OPERATIONS";
+      document.title=el("portal-title").textContent+" · Smart Krishi";
+      const profile=p=>{
+        if(!stillActive())return;
+        el("portal-user-label").textContent=p.name||"Farmer";
+        el("portal-page-subtitle").textContent=[p.farmer_code,p.village,p.district].filter(Boolean).join(" · ");
+        const lang=p.preferred_lang;
+        const labels={kn:["ಮುಖಪುಟ","ಬೆಳೆಗಳು","ಹಿಂದಿನ ದಾಖಲೆ","ಅಗತ್ಯಗಳು","ಭವಿಷ್ಯ","ಲೆಕ್ಕಪತ್ರ","ಮಾರುಕಟ್ಟೆ","ಯೋಜನೆಗಳು"],hi:["होम","फसलें","पिछला ऑडिट","आवश्यकताएँ","भविष्य","बहीखाता","मंडी","योजनाएँ"]};
+        [...el("portal-nav").querySelectorAll("button")].forEach((b,i)=>{b.lastElementChild.textContent=labels[lang]?.[i]||portalMenus.FARMER[i][2];});
+      };
+      await window.SmartKrishiFarmerPages.mount(actual,c,portalRequest,renderPage,stillActive,profile,message=>signOut(message));
+      return;
+    }
     if(roleMenuKey(account.role)==="EMPLOYEE") {
       const titles={overview:"Field Operations Dashboard",farmers:"Assigned Farmers & KYC Verification",inspections:"Field Inspections & GPS Audits",queue:"Requests & Verification Queue",tickets:"Farmer Tickets & Advisory Chat","mandi-entry":"Daily APMC Mandi Entry","soil-labs":"Soil Health & Lab Tests",reports:"Field Reports & Analytics",profile:"Staff Profile, Territory & Settings"};
       const actual=page==="settings"?"profile":page;
@@ -343,7 +366,7 @@
       try { const latest=await portalRequest("admin/overview"); if(account!==session)return; if(!latest.ok)throw new Error(); portalData=latest.body.data; portalDataLoaded=true; el("portal-user-label").textContent=portalData.profile?.name||portalData.profile?.email||session.role; if(!stillActive())return; void window.SmartKrishiAdminPages.dashboard(c,portalRequest,renderPage,portalData,stillActive); } catch { if(stillActive())c.replaceChildren(empty("Dashboard unavailable","The server could not load live records. Select Dashboard to retry.")); } return;
     }
     if(admin&&page==="farmers"){
-      if(account.role==="SUPER_ADMIN"&&registration.enabled)void showReviews();
+      if(["ADMIN","SUPER_ADMIN"].includes(account.role)&&registration.enabled)void showReviews();
       await window.SmartKrishiAdminPages.directory(c,portalRequest,stillActive);
       return;
     }
@@ -389,7 +412,7 @@
     const group=roles[role];sessionRequests=new AbortController();session={role,token,reads:new Map(),controller:sessionRequests};portalData={};portalDataLoaded=false;el("login-form").reset();clearOtp();el("login-status").textContent="";el("sign-in").hidden=true;el("portal-view").hidden=false;el("portal-title").textContent=`${group} portal`;el("portal-title").focus();el("portal-user-label").textContent=group;buildPortalNav(role);activePage="overview";clearRegistration();if(group==="Employee"){
       window.addEventListener("online",()=>{const account=session;if(account&&roleMenuKey(account.role)==="EMPLOYEE")void window.SmartKrishiEmployeePages.reconnect((path,options)=>sessionRequest(account,path,options),account.role).catch(()=>{});},{signal:sessionRequests.signal});
     }
-    if(group==="Admin"||group==="Employee"){
+    if(["Admin","Employee","Farmer"].includes(group)){
       const account=session;
       void renderPage("overview").finally(()=>{
         if(session===account)void preloadMenus(account);
@@ -417,14 +440,14 @@
     el("login-status").textContent = "Signing in…";
     try {
       const payload = { identifier, password, questionId: question.id, mathAnswer };
-      if(el("portal").value==="employee"){
-        payload.staffRole=el("staff-role").value;
+      if(el("portal").value!=="admin"){
+        if(el("portal").value==="employee")payload.staffRole=el("staff-role").value;
         payload.otp=el("staff-otp").value.trim();
         payload.newPassword=el("staff-new-password").value;
       }
       const login = await request(path, {method: "POST", data: payload});
       const result = login.body?.data;
-      if(login.ok && el("portal").value==="employee" && result?.mfaRequired && !result.token){
+      if(login.ok && el("portal").value!=="admin" && result?.mfaRequired && !result.token){
         el("staff-otp-field").hidden=false;
         if(result.setupKey){el("staff-key").textContent=result.setupKey;el("staff-enrollment").hidden=false;}
         el("staff-password-field").hidden=!result.forcePasswordChange;
@@ -545,7 +568,7 @@
 
   async function showReviews() {
     const current = session;
-    if (current?.role !== "SUPER_ADMIN" || activePage !== "farmers") return;
+    if (!["ADMIN","SUPER_ADMIN"].includes(current?.role) || activePage !== "farmers") return;
     const sequence=pageRenderSequence;
     const list = el("review-list");
     el("reviews").hidden = false;
@@ -557,7 +580,7 @@
       list.textContent = result.body.data.length ? "" : "No applications awaiting activation.";
       for (const row of result.body.data) {
         const card = document.createElement("article");
-        card.textContent = [row.full_name,row.mobile,row.district,row.state_name,row.status].join(" · ");
+        card.textContent = [row.full_name,row.mobile,row.village,row.taluk,row.district,row.state_name,row.status].join(" · ");
         list.append(card);
         if (!registration.inPerson || !row.reviewable) continue;
         const label = document.createElement("label");
@@ -569,26 +592,31 @@
         button.textContent = "Approve and issue private code";
         button.disabled = true;
         check.onchange = () => { button.disabled = !check.checked; };
+        const passwordLabel=elNode("label","Confirm administrator password");
+        const pass=elNode("input");pass.type="password";pass.autocomplete="current-password";pass.required=true;passwordLabel.append(pass);
+        const otpLabel=elNode("label","Administrator authenticator code (if enrolled)");
+        const otp=elNode("input");otp.inputMode="numeric";otp.maxLength=6;otp.autocomplete="one-time-code";otpLabel.append(otp);
         const output = document.createElement("output");
         output.hidden = true;
         button.onclick = async () => {
-          if (current !== session || !check.checked) return;
+          if (current !== session || !check.checked || !pass.value) { output.hidden=false; output.textContent="Enter your administrator password to confirm.";return; }
           button.disabled = check.disabled = true;
           output.hidden = false;
           try {
             const res = await request("admin/registrations/" + row.id + "/verify", {
-              token:current.token, method:"POST", data:{verifiedInPerson:true}
+              token:current.token, method:"POST", data:{verifiedInPerson:true,password:pass.value,otp:otp.value}
             });
-            if (session !== current) return;
+            pass.value="";otp.value="";
+            if (session !== current || sequence!==pageRenderSequence) return;
             if (!res.ok) throw new Error();
             output.textContent = "Hand over privately now. Valid 30 minutes. " + res.body.data.activationCode;
             button.textContent = "Hide code";
             button.disabled = false;
             button.onclick = () => card.remove();
             setTimeout(() => card.remove(), 60000);
-          } catch { output.textContent = "Refresh the queue. Approval requires a recent authenticator sign-in."; }
+          } catch { pass.value="";otp.value="";button.disabled=false;check.disabled=false;output.textContent = "Approval failed. Confirm your password and authenticator if enrolled, then retry."; }
         };
-        card.append(label,button,output);
+        card.append(label,passwordLabel,otpLabel,button,output);
       }
     } catch { if (session === current) list.textContent = "Could not load applications. Please sign in again."; }
   }
@@ -616,7 +644,7 @@
   });
   el("reload-question").addEventListener("click", () => void refreshQuestion());
   el("sign-out").addEventListener("click", () => signOut());
-  el("settings-button").addEventListener("click", () => void renderPage(roleMenuKey(session?.role)==="EMPLOYEE"?"profile":"settings"));
+  el("settings-button").addEventListener("click", () => void renderPage(roleMenuKey(session?.role)==="ADMIN"?"settings":"profile"));
   el("refresh-page").addEventListener("click",()=>void refreshActivePage());
   try {
     api = configuredApi();

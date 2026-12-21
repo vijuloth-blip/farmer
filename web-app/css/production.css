@@ -255,3 +255,35 @@ html { scrollbar-gutter:stable; }
 #staff-key { display:block; padding:8px; user-select:all; }
 .portal-field input[type="checkbox"] { width:18px; min-height:18px; }
 @media(max-width:1024px){ .employee-ticket-grid{grid-template-columns:1fr;} }
+
+/* Farmer portal: responsive card surfaces, lifecycle, five-item mobile navigation. */
+#farmer-bottom-nav[hidden] {display:none!important;}
+#farmer-bottom-nav {display:none;}
+.farmer-plot-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start;}
+.farmer-plot-grid > .portal-card:only-child {grid-column:1/-1;}
+.farmer-stepper {display:flex;gap:5px;flex-wrap:wrap;padding:8px 0;}
+.farmer-stepper span {padding:5px 8px;border:1px solid #d7e2db;border-radius:999px;font-size:12px;color:#426250;}
+.farmer-stepper span.current {background:#14533f;color:white;border-color:#14533f;}
+.farmer-task {display:flex;align-items:center;gap:9px;padding:8px;border-bottom:1px solid #e1e9e3;}
+.farmer-task input {min-height:18px;width:18px;}
+.farmer-task span {flex:1;}
+.farmer-chart {width:100%;height:auto;max-width:100%;}
+.farmer-chart-key {font-size:12px;color:#52695b;}
+.farmer-workspace progress {width:100%;accent-color:#14533f;}
+.farmer-editor input[type=file] {max-width:100%;}
+.farmer-pager .admin-toolbar {justify-content:space-between;align-items:center;}
+@media(max-width:1023px) {
+ .farmer-workspace .portal-main-wrap {padding-bottom:88px;}
+ .farmer-workspace .portal-topbar {grid-template-columns:minmax(0,1fr) auto;}
+ .farmer-workspace .portal-nav {display:none;}
+ .farmer-workspace #farmer-bottom-nav:not([hidden]) {position:fixed;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));bottom:0;left:0;right:0;z-index:10;background:white;border-top:1px solid #d4e2d9;box-shadow:0 -5px 20px #163f3110;padding:5px 6px max(7px,env(safe-area-inset-bottom));}
+ .farmer-mobile-button {border:0;background:transparent;color:#406154;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 4px;border-radius:9px;min-height:48px;}
+ .farmer-mobile-button[aria-current=page] {color:#fff;background:#14533f;}
+ .farmer-mobile-button span {font-size:19px;}
+ .farmer-mobile-button small {font-size:11px;font-weight:700;}
+ .farmer-workspace .farmer-plot-grid,.farmer-workspace .admin-split,.farmer-workspace .admin-two-columns {grid-template-columns:1fr;}
+ .farmer-workspace .portal-topbar-right {gap:3px;}
+ .farmer-workspace .portal-user-label {display:none;}
+ .farmer-workspace .portal-topbar-right .btn {padding:6px 9px;}
+}
+@media print {#farmer-bottom-nav {display:none!important;} .farmer-editor,.farmer-workspace .btn {display:none!important;}}

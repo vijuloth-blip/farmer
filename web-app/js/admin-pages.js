@@ -401,6 +401,7 @@
             detail.replaceChildren(node("h2",row.audit_code),node("strong",row.field_name),
               stats([["Locked value",row.old_value],["Requested value",row.requested_value]]),
               node("p",row.reason),status(row.status));
+            detail.append(button("Download supporting proof",async()=>{try{const p=await get("admin/past-audits/"+row.id+"/proof");window.SmartKrishiFarmerPages.downloadAttachment(p.attachment,row.audit_code);}catch(e){notice.textContent=e.message;}}));
             if(["APPROVED","REJECTED"].includes(row.status))return;
             const form=editor([["note","Verification note","textarea"]],"Approve & update record",
               (values,choice)=>post("admin/past-audits/"+row.id+"/"+(choice||"unlock"),values));
@@ -449,6 +450,7 @@
         function draw(cycle="") {
           const rows=goals.filter(r=>!cycle||cycle===r.target_season+" "+r.target_year);
           const hubs=card("Cold storage allocation",table(["Hub","Booked (qtl)","Capacity (qtl)"],storage,r=>[r.facility_name,r.booked_qtl,r.total_capacity_qtl]));
+          hubs.append(editor([["name","Facility name"],["block","Block"],["capacity","Capacity (qtl)","number"],["rate","Monthly ₹/qtl","number"]],"Register storage facility",v=>post("admin/hubs",v)));
           if(storage.length)hubs.append(editor([["hub","Facility",storage.map(r=>[r.id,r.facility_name])],["capacity","New capacity (qtl)","number"],["reason","Reason"]],"Increase capacity",v=>post("admin/hubs/"+v.hub+"/capacity",v)));
           const stack=node("div",null,"admin-stack");
           stack.append(hubs,card("Publish seasonal advisory",noticeForm));

@@ -215,6 +215,7 @@
         const values=r=>[r.req_code||r.audit_code,r.farmer_name+" · "+r.village,r.title||r.field_name,r.type==="past"?r.old_value+" → "+r.requested_value:money(r.est_cost_inr),r.priority||"—",r.status];
         function review(r){
           panel.replaceChildren(node("h2",r.req_code||r.audit_code),status(r.status),details([["Farmer",r.farmer_name],["Plot",r.plot_name],["Request",r.title||r.field_name],["Locked value",r.old_value],["Requested value",r.requested_value],["Proof / notes",r.reason||r.notes],["Depot",r.depot_name]]));
+          panel.append(button("Download supporting proof",async()=>{try{const p=await get("employee/requests/"+r.type+"/"+r.id+"/proof");window.SmartKrishiFarmerPages.downloadAttachment(p.attachment,r.req_code||r.audit_code);}catch(e){feedback.textContent=e.message;}}));
           if(["REQUESTED","ASSIGNED","PENDING_REVIEW","HOLD_INFO","FIELD_CHECK","IN_REVIEW"].includes(r.status)){
             panel.append(form([["notes","Verification or clarification note","textarea"],["decision","Decision",[["FORWARD","Forward to Admin"],["HOLD","Request information / hold"]]]],"Save verification",async b=>{await post("employee/requests/"+r.type+"/"+r.id+"/verify",{...b,status:r.status});refresh();}));
           }

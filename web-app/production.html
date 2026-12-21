@@ -9,11 +9,12 @@
   <title>Sign in · Smart Krishi</title>
   <link rel="preconnect" href="https://farmer-api-90h0.onrender.com" crossorigin />
   <link rel="stylesheet" href="css/styles.css" />
-  <link rel="stylesheet" href="css/production.css?v=employee-20261221c" />
+  <link rel="stylesheet" href="css/production.css?v=farmer-20261221" />
   <script defer src="js/admin-security.js?v=menu-20261221"></script>
-  <script defer src="js/admin-pages.js?v=employee-20261221c"></script>
-  <script defer src="js/employee-pages.js?v=employee-20261221c"></script>
-  <script defer src="js/production.js?v=employee-20261221c"></script>
+  <script defer src="js/admin-pages.js?v=farmer-20261221"></script>
+  <script defer src="js/employee-pages.js?v=farmer-20261221"></script>
+  <script defer src="js/farmer-pages.js?v=farmer-20261221"></script>
+  <script defer src="js/production.js?v=farmer-20261221"></script>
 </head>
 <body class="secure-web">
   <main class="secure-main">
@@ -73,6 +74,10 @@
             <label>Mobile number (+91)<input class="input" name="mobile" required type="tel" maxlength="16"></label>
             <label>State<input class="input" name="state" required maxlength="100"></label>
             <label>District<input class="input" name="district" required maxlength="100"></label>
+            <label>Village<input class="input" name="village" required maxlength="100"></label>
+            <label>Taluk / block<input class="input" name="taluk" maxlength="100"></label>
+            <label>Total acreage<input class="input" name="acreage" type="number" min="0" step="0.01"></label>
+            <label>Language<select class="select" name="language"><option value="en">English</option><option value="kn">ಕನ್ನಡ</option><option value="hi">हिन्दी</option></select></label>
             <label><span id="request-question">Loading question…</span>
               <input class="input" name="mathAnswer" inputmode="numeric" required maxlength="2"></label>
             <button class="btn btn-outline" type="button" id="new-request-question">New question</button>
@@ -118,6 +123,7 @@
           <section id="admin-security" class="secure-security" hidden></section>
         </main>
       </div>
+      <nav id="farmer-bottom-nav" aria-label="Farmer mobile menu" hidden></nav>
     </section>
   </main>
 </body>
