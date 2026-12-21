@@ -7,6 +7,8 @@ import com.smartkrishi.repository.PasswordResetEventRepository;
 import com.smartkrishi.repository.SecurityThreatEventRepository;
 import com.smartkrishi.repository.UserRepository;
 import com.smartkrishi.service.AdminSecurityService;
+import com.smartkrishi.service.TotpService;
+import com.smartkrishi.config.JwtService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.data.domain.Page;
@@ -27,14 +29,29 @@ public class AdminSecurityController {
     private final UserRepository userRepo;
     private final PasswordResetEventRepository resetRepo;
     private final SecurityThreatEventRepository threatRepo;
+    private final TotpService totp;
+    private final JwtService jwt;
 
     public AdminSecurityController(AdminSecurityService secService, UserRepository userRepo,
                                    PasswordResetEventRepository resetRepo,
-                                   SecurityThreatEventRepository threatRepo) {
+                                   SecurityThreatEventRepository threatRepo, TotpService totp, JwtService jwt) {
         this.secService = secService;
         this.userRepo = userRepo;
         this.resetRepo = resetRepo;
         this.threatRepo = threatRepo;
+        this.totp = totp;
+        this.jwt = jwt;
+    }
+
+    @PostMapping("/step-up")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> stepUp(Authentication auth,
+            @RequestBody Map<String, String> body) {
+        User actor = (User) auth.getPrincipal();
+        if (!"SUPER_ADMIN".equals(actor.getRole()) || !actor.isMfaEnrolled()
+                || !totp.verifyCode(actor.getMfaSecretEnc(), body.get("otp"))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.fail("Administrator authenticator verification failed"));
+        }
+        return ResponseEntity.ok(ApiResponse.ok("Step-up verified", Map.of("token", jwt.issueAccessToken(actor, true))));
     }
 
     private boolean isStepUpValid(Authentication auth) {

@@ -154,15 +154,26 @@
         const val = !!policy?.[key];
         row.append(make("strong", labelText), make("span", val ? "Enabled" : "Disabled", "security-policy-value"));
         const stepUpRequired = key === "globalStaff2fa" && val;
-        const button = make("button", stepUpRequired ? "Step-up required" : val ? "Disable" : "Enable", "btn btn-outline");
+        const button = make("button", val ? "Disable" : "Enable", "btn btn-outline");
         button.type = "button";
-        button.disabled = role !== "SUPER_ADMIN" || stepUpRequired;
-        button.title = stepUpRequired ? "Disabling staff 2FA requires a fresh step-up 2FA flow, which is not available in this portal yet." : "Only a Super Admin can change global policy.";
+        button.disabled = role !== "SUPER_ADMIN";
+        button.title = "Only a Super Admin can change global policy.";
         button.addEventListener("click", async () => {
           const reason = window.prompt(`Audit reason for ${val ? "disabling" : "enabling"} this security policy:`);
           if (!reason?.trim()) return;
           button.disabled = true;
-          try { policy = apiData(await savePolicy({ [key]: !val }, reason.trim())); status.textContent = "Global policy updated and audited."; render(); }
+          try {
+            let token;
+            if (stepUpRequired) {
+              const otp = window.prompt("Enter the current six-digit Super Admin authenticator code:");
+              if (!otp) return;
+              token = apiData(await request("admin/security/step-up", { method: "POST", data: { otp }, signal: controller.signal })).token;
+            }
+            policy = apiData(await request("admin/security/global-policy", {
+              method: "PATCH", data: { [key]: !val, reason: reason.trim() }, token, signal: controller.signal,
+            }));
+            status.textContent = "Global policy updated and audited."; render();
+          }
           catch (error) { if (!controller.signal.aborted && error.message !== "Session ended") status.textContent = "Policy update failed. No change was confirmed by the server."; }
           finally { if (!controller.signal.aborted) button.disabled = false; }
         });
