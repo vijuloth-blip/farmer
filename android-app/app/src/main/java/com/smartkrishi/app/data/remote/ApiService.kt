@@ -5,11 +5,11 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
-    @GET("auth/login-question")
-    suspend fun loginQuestion(): Response<ApiEnvelope<FarmerQuestion>>
-
     @GET("session")
     suspend fun session(): Response<ApiEnvelope<SessionResponse>>
+
+    @GET("bootstrap")
+    suspend fun bootstrap(): Response<ApiEnvelope<Map<String, Any>>>
 
     @POST("auth/login")
     suspend fun farmerLogin(@Body body: LoginRequest): Response<ApiEnvelope<LoginResponse>>
@@ -21,7 +21,10 @@ interface ApiService {
     suspend fun adminLogin(@Body body: LoginRequest): Response<ApiEnvelope<LoginResponse>>
 
     @GET("market/rates")
-    suspend fun getMandiRates(): Response<ApiEnvelope<Map<String, Any>>>
+    suspend fun getMandiRates(): Response<ApiEnvelope<List<MandiRateDto>>>
+
+    @POST("employee/inspections")
+    suspend fun submitInspection(@Body body: Map<String, String>): Response<ApiEnvelope<Map<String, Any>>>
 
     @GET("farmer/requirements")
     suspend fun getFarmerRequirements(): Response<ApiEnvelope<Map<String, Any>>>

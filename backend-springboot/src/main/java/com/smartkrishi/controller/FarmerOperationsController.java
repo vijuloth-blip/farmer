@@ -86,7 +86,7 @@ public class FarmerOperationsController {
         return uri;
     }
     private Map<String,Object> profile(Farmer f){
-        return one("select f.id,f.full_name as name,f.farmer_code,f.state,f.district,f.taluk,f.village,f.total_acreage,f.soil_type,f.kyc_status,f.aadhaar_last4,f.bank_name,f.bank_last4,f.dbt_enabled,u.preferred_lang,u.mfa_enrolled,(u.mobile_number is not null) as mobile_registered from farmer_profiles f join users u on u.id=f.user_id where f.id=?",f.id);
+        return one("select f.id,f.full_name as name,f.farmer_code,f.state,f.district,f.taluk,f.village,f.total_acreage,f.soil_type,f.kyc_status,f.aadhaar_last4,f.bank_name,f.bank_last4,f.dbt_enabled,u.preferred_lang,(u.mobile_number is not null) as mobile_registered from farmer_profiles f join users u on u.id=f.user_id where f.id=?",f.id);
     }
     private Map<String,Object> totals(Farmer f){
         return one("select coalesce(sum(amount_inr) filter(where tx_type='INCOME'),0) as revenue,coalesce(sum(amount_inr) filter(where tx_type='EXPENSE'),0) as expenses,count(*) filter(where settlement_status='PAYMENT_PENDING') as pending from transactions where farmer_id=?",f.id);

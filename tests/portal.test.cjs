@@ -7,6 +7,7 @@ const source = fs.readFileSync(require.resolve('../web-app/js/production.js'), '
 
 async function submit(status, response) {
   const fields = new Map();
+  const handlers = new Map();
   function field(id) {
     if (!fields.has(id)) fields.set(id, {
       value: '', hidden: true, addEventListener(event, handler) { this[event] = handler; },
@@ -25,7 +26,7 @@ async function submit(status, response) {
         headers: {get: ()=>'application/json'}, json: async ()=>body};
   };
   vm.runInNewContext(source, {
-    URL, location:new URL('https://local.invalid/'), fetch,
+    URL, AbortSignal, location:new URL('https://local.invalid/'), fetch,
     document:{getElementById:field, querySelector:()=>({content:'/api/v1/'})},
     window:{location:{origin:'https://local.invalid'}, addEventListener() {}}
   });
@@ -33,9 +34,9 @@ async function submit(status, response) {
   field('portal').value = 'admin';
   field('identifier').value = 'fixture';
   field('password').value = 'fixture';
-  field('math-answer').value = '5';
+  assert.equal(typeof field('login-form').submit, 'function');
   await field('login-form').submit({preventDefault() {}});
-  assert.ok(calls.includes('/api/v1/admin/auth/login'));
+  assert.ok(calls.includes('/api/v1/admin/auth/login'), JSON.stringify({calls,status:field('login-status').textContent,portal:field('portal').value,id:field('identifier').value,pass:field('password').value,api:field('login-fields').disabled}));
   assert.equal(calls.includes('/api/v1/session'), false);
   assert.equal(field('portal-view').hidden, true);
   return field('login-status').textContent;
@@ -44,7 +45,7 @@ async function submit(status, response) {
 for (const [message, code, expected] of [
   ['Admin privileges required','PORTAL_MISMATCH',/assigned portal/],
   ['Temporary password expired; request Admin reset','TEMP_PASSWORD_EXPIRED',/authorized administrator/],
-  ['Authenticator setup required','MFA_SETUP_REQUIRED',/enrollment/],
+  ['MFA policy does not block sign-in','MFA_SETUP_REQUIRED',/^Access denied/],
   ['Contact your administrator to change your password','PASSWORD_CHANGE_REQUIRED',/password change/]
 ]) test(code, async () => {
   assert.match(await submit(403,{message}), expected);

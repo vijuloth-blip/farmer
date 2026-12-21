@@ -14,7 +14,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Validates JWT signature AND verifies token_version against the DB so password resets,
@@ -22,8 +24,11 @@ import java.util.List;
  */
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
+    private record CachedUser(User user, long expiresAtMillis) {}
+    private static final long READ_CACHE_MILLIS = 3_000;
     private final JwtService jwtService;
     private final UserRepository userRepo;
+    private final ConcurrentHashMap<Long, CachedUser> readUserCache = new ConcurrentHashMap<>();
 
     public JwtAuthFilter(JwtService jwtService, UserRepository userRepo) {
         this.jwtService = jwtService;
@@ -34,17 +39,18 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
         String header = req.getHeader("Authorization");
+        Long authenticatedUserId = null;
         if (header != null && header.startsWith("Bearer ")) {
             try {
                 Claims claims = jwtService.parseClaims(header.substring(7));
                 Long userId = Long.parseLong(claims.getSubject());
+                authenticatedUserId = userId;
                 Integer tokenVersion = claims.get("tv", Integer.class);
 
-                User user = userRepo.findById(userId).orElse(null);
+                User user = currentUser(userId, req.getMethod());
                 if (user != null
+                        && user.isActive()
                         && "ACTIVE".equalsIgnoreCase(user.getStatus())
-                        && (!com.smartkrishi.common.RoleHierarchy.STAFF_ROLES.contains(user.getRole()) || (user.isMfaEnrolled() && !user.isForcePasswordChange() && claims.get("stepUpExp") != null))
-                        && (!"FARMER".equals(user.getRole()) || (!user.isForcePasswordChange() && (!user.isMfaEnrolled() || claims.get("stepUpExp")!=null)))
                         && tokenVersion != null
                         && tokenVersion == user.getTokenVersion()) {
                     var auth = new UsernamePasswordAuthenticationToken(
@@ -61,6 +67,30 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 SecurityContextHolder.clearContext();
             }
         }
-        chain.doFilter(req, res);
+        try {
+            chain.doFilter(req, res);
+        } finally {
+            if (authenticatedUserId != null && !"GET".equalsIgnoreCase(req.getMethod()))
+                readUserCache.remove(authenticatedUserId);
+        }
+    }
+
+    private User currentUser(Long userId, String method) {
+        // Use the DB as the source of truth for writes. Short cache only reduces repeated Neon reads on page GETs.
+        if (!"GET".equalsIgnoreCase(method)) {
+            User current = userRepo.findById(userId).orElse(null);
+            if (current != null) readUserCache.put(userId, new CachedUser(current, Instant.now().toEpochMilli() + READ_CACHE_MILLIS));
+            return current;
+        }
+        long now = Instant.now().toEpochMilli();
+        CachedUser cached = readUserCache.get(userId);
+        if (cached != null && cached.expiresAtMillis() > now) return cached.user();
+        User current = userRepo.findById(userId).orElse(null);
+        if (current == null) readUserCache.remove(userId);
+        else {
+            if (readUserCache.size() > 10_000) readUserCache.clear();
+            readUserCache.put(userId, new CachedUser(current, now + READ_CACHE_MILLIS));
+        }
+        return current;
     }
 }

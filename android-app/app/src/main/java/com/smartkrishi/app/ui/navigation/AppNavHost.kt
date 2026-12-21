@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.smartkrishi.app.R
 import com.smartkrishi.app.data.repository.SmartKrishiRepository
@@ -21,7 +22,8 @@ fun SmartKrishiRoot() {
 
 @Composable
 private fun SignedInPortal(role: Portal, signOut: () -> Unit) {
-    val repo = remember { SmartKrishiRepository() }
+    val context = LocalContext.current.applicationContext
+    val repo = remember(context) { SmartKrishiRepository(context) }
     var farmerTab by remember { mutableIntStateOf(0) }
 
     when (role) {

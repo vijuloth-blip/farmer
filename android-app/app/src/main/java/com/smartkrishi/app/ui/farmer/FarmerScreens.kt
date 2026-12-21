@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -125,13 +126,35 @@ fun FarmerExpensesScreen(repo: SmartKrishiRepository) {
 
 @Composable
 fun FarmerMarketScreen(repo: SmartKrishiRepository) {
+    val rates by repo.mandiRates.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(true) }
+    var refreshFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(repo) {
+        refreshing = true
+        refreshFailed = !repo.refreshMandiRates()
+        refreshing = false
+    }
     LazyColumn(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("APMC & e-NAM Mandi Rates", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateGreen)
             Text("Verified market prices will appear here when published by an authorized source.", fontSize = 12.sp, color = MutedText)
         }
-        if (repo.mandiRates.isEmpty()) item { Text("No verified market rates are available.", color = MutedText) }
-        items(repo.mandiRates) { m ->
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                if (refreshing) LinearProgressIndicator(Modifier.weight(1f).padding(end = 12.dp))
+                else if (refreshFailed) Text("Showing saved rates. Refresh when connected.", color = MutedText)
+                TextButton(enabled = !refreshing, onClick = {
+                    scope.launch {
+                        refreshing = true
+                        refreshFailed = !repo.refreshMandiRates()
+                        refreshing = false
+                    }
+                }) { Text("Refresh") }
+            }
+        }
+        if (rates.isEmpty() && !refreshing) item { Text("No verified market rates are available.", color = MutedText) }
+        items(rates) { m ->
             BentoCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {

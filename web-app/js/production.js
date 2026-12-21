@@ -18,6 +18,7 @@
     DISTRICT_ADMIN: "Admin",
     ADMIN: "Admin",
   });
+  const publicReadCachePaths = new Set(["/api/v1/market/rates", "/api/v1/farmer/crop-catalogue"]);
   const host = window.location.origin;
   const apiOrigin = "https://farmer-api-90h0.onrender.com";
   const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
@@ -61,16 +62,10 @@
     return { status: response.status, ok: response.ok && body?.success === true, body };
   }
 
-  function clearOtp() {
-    el("staff-otp").value="";
-    el("staff-key").textContent="";
-    el("staff-enrollment").hidden=true;
+  function resetPortalFields() {
     el("staff-new-password").value="";
     el("staff-password-field").hidden=true;
-    const employee=el("portal").value==="employee";
-    el("staff-role-field").hidden=!employee;
-    el("staff-otp-field").hidden=!employee;
-    el("registration").hidden=employee||el("portal").value==="admin";
+    el("registration").hidden=el("portal").value!=="farmer";
   }
 
   function signOut(message = "Signed out on this browser.") {
@@ -85,21 +80,23 @@
     sessionRequests?.abort();
     sessionRequests = null;
     session = null;
+    forgetSession();
     el("portal-view").hidden = true;
     el("portal-title").textContent = "";
     el("portal-status").textContent = "";
     el("portal-content").replaceChildren();
     el("login-form").reset();
-    clearOtp();
+    resetPortalFields();
     el("sign-in").hidden = false;
     el("login-status").textContent = message;
     el("identifier").focus();
+    void loadRegistration();
   }
 
   function failureMessage(response) {
     const { status, body } = response;
     if (status === 423 || status === 429) return "Too many attempts. Wait before trying again.";
-    if (status === 422) return "That answer was incorrect or expired. Try the new question.";
+    if (status === 422) return "Please check the submitted details and try again.";
     if (status === 401) return "Sign-in details were not accepted. Check them and try again.";
     if (status >= 500) return "The sign-in service encountered an error. Ask support to check the server logs for this time.";
     if (status === 403) {
@@ -110,9 +107,6 @@
         case "TEMP_PASSWORD_EXPIRED":
         case "Temporary password expired; request Admin reset":
           return "Temporary password expired. Request a new reset from an authorized administrator. Do not retry this password.";
-        case "MFA_SETUP_REQUIRED":
-        case "Authenticator setup required":
-          return "Authenticator setup is required. Contact your administrator to complete enrollment.";
         case "PASSWORD_CHANGE_REQUIRED":
         case "Contact your administrator to change your password":
           return "A password change is required. Contact your administrator to complete recovery.";
@@ -128,7 +122,8 @@
     return "The Smart Krishi server could not complete sign-in. Try again later.";
   }
 
-  const portalMenus = Object.freeze({
+  // Static role manifest drives chrome before any profile or dashboard request completes.
+  const menuManifest = Object.freeze({
     FARMER: [["overview","⌂","Dashboard"],["crops","◈","Crops"],["history","▣","Past Audit"],["requirements","＋","Present"],["future","↗","Future"],["ledger","₹","Ledger"],["market","⌁","Mandi"],["guidance","✦","Schemes"]],
     EMPLOYEE: [["overview","⌂","Dashboard"],["farmers","♙","Farmers"],["inspections","▣","Inspections"],["queue","＋","Requests"],["tickets","◉","Tickets"],["mandi-entry","⌁","Mandi Entry"],["soil-labs","◈","Soil & Labs"],["reports","▤","Reports"]],
     ADMIN: [["overview","⌂","Dashboard"],["farmers","♙","Farmers"],["past-audits","▣","Past Audits"],["requirements","＋","Req. Queue"],["future-plan","↗","Future Plan"],["market","⌁","Market"],["reports","▤","Reports"],["roles-logs","◷","Roles & Logs"],["security","⬡","Security"]],
@@ -175,7 +170,7 @@
   function cardSection(title,children){const card=elNode("section",null,"portal-card");card.append(elNode("h2",title,"portal-card-title"),...children);return card;}
   function itemsCards(items,titleFn,detailFn){if(!items.length)return empty("No records saved yet","Saved information will appear here when available.");const wrap=elNode("div",null,"portal-list-cards");items.forEach(x=>{const c=elNode("article",null,"portal-list-card");c.append(elNode("strong",titleFn(x)),elNode("p",detailFn(x)));wrap.append(c);});return wrap;}
   function roleMenuKey(role){return roles[role]==="Farmer"?"FARMER":roles[role]==="Employee"?"EMPLOYEE":"ADMIN";}
-  function buildPortalNav(role){const nav=el("portal-nav");nav.replaceChildren();const key=roleMenuKey(role);portalMenus[key].forEach(([page,icon,label])=>{const b=elNode("button",null,"portal-nav-button");b.type="button";b.dataset.page=page;b.setAttribute("aria-current",page==="overview"?"page":"false");b.append(elNode("span",icon,"portal-nav-icon"),elNode("span",label));b.addEventListener("click",()=>void renderPage(page));nav.append(b);});el("portal-role-label").textContent=key==="FARMER"?"Farmer workspace":key==="EMPLOYEE"?"Field staff workspace":"Admin Command Portal";el("portal-eyebrow").textContent=key==="ADMIN"?"DISTRICT COMMAND & GOVERNANCE":"FARM OPERATIONS";el("settings-button").hidden=false;
+  function buildPortalNav(role){const nav=el("portal-nav");nav.replaceChildren();const key=roleMenuKey(role);menuManifest[key].forEach(([page,icon,label])=>{const b=elNode("button",null,"portal-nav-button");b.type="button";b.dataset.page=page;b.setAttribute("aria-current",page==="overview"?"page":"false");b.append(elNode("span",icon,"portal-nav-icon"),elNode("span",label));b.addEventListener("click",()=>void renderPage(page));nav.append(b);});el("portal-role-label").textContent=key==="FARMER"?"Farmer workspace":key==="EMPLOYEE"?"Field staff workspace":"Admin Command Portal";el("portal-eyebrow").textContent=key==="ADMIN"?"DISTRICT COMMAND & GOVERNANCE":"FARM OPERATIONS";el("settings-button").hidden=false;
     const bottom=el("farmer-bottom-nav");bottom.replaceChildren();bottom.hidden=key!=="FARMER";
     el("portal-view").classList.toggle("farmer-workspace",key==="FARMER");
     if(key==="FARMER"){
@@ -215,6 +210,26 @@
     return url.pathname + url.search;
   }
 
+  function readPersistentPublicResult(key) {
+    try {
+      const value = window.sessionStorage.getItem("smart-krishi-read:" + key);
+      if (!value) return null;
+      const cached = JSON.parse(value);
+      if (!cached?.body || Date.now() - cached.savedAt > 600000) {
+        window.sessionStorage.removeItem("smart-krishi-read:" + key);
+        return null;
+      }
+      return { result: { ok: true, status: 200, body: cached.body }, expires: cached.expires || 0 };
+    } catch { return null; }
+  }
+  function writePersistentPublicResult(key, result, expires) {
+    if (!result?.ok || !publicReadCachePaths.has(new URL(key, location.origin).pathname)) return;
+    try {
+      window.sessionStorage.setItem("smart-krishi-read:" + key,
+        JSON.stringify({ body: result.body, expires, savedAt: Date.now() }));
+    } catch {}
+  }
+
   async function sessionRequest(account, path, options = {}) {
     if (session !== account) throw new DOMException("Signed out", "AbortError");
     if (options.signal?.aborted) throw new DOMException("View closed", "AbortError");
@@ -222,6 +237,30 @@
     const reads = account.reads;
     const key = readKey(path);
     let entry = method === "GET" && !options.force && reads.get(key);
+    if (entry?.refreshing) return entry.task;
+    if (!entry && method === "GET" && !options.force && publicReadCachePaths.has(new URL(key, location.origin).pathname)) {
+      const cached = readPersistentPublicResult(key);
+      if (cached) {
+        entry = { task: Promise.resolve(cached.result), expires: cached.expires, refreshing: null };
+        reads.set(key, entry);
+        const refresh = request(path, { ...options, method, token: account.token,
+          signal: AbortSignal.any([account.controller.signal, AbortSignal.timeout(30000)]) });
+        entry.refreshing = refresh.then(result => {
+          if (session !== account || reads.get(key) !== entry) return result;
+          entry.refreshing = null;
+          if (result.ok) {
+            entry.task = Promise.resolve(result);
+            entry.expires = Date.now() + 120000;
+            writePersistentPublicResult(key, result, entry.expires);
+            if (activePage === "market" || activePage === "guidance") void renderPage(activePage);
+          } else entry.expires = Date.now() + 15000;
+          return result;
+        }).catch(() => {
+          if (reads.get(key) === entry) { entry.refreshing = null; entry.expires = Date.now() + 15000; }
+        });
+        return entry.task;
+      }
+    }
     if (!entry || (entry.expires !== null && entry.expires <= Date.now())) {
       const signal = AbortSignal.any([account.controller.signal, AbortSignal.timeout(30000)]);
       const task = request(path, { ...options, method, token: account.token, signal });
@@ -236,7 +275,10 @@
       }
       task.then(result => {
         if (method === "GET" && reads.get(key) === entry) {
-          if (result.ok) entry.expires = Date.now() + 120000;
+          if (result.ok) {
+            entry.expires = Date.now() + 120000;
+            writePersistentPublicResult(key, result, entry.expires);
+          }
           else reads.delete(key);
         }
         if (method !== "GET" && result.ok) reads.clear();
@@ -251,20 +293,69 @@
   }
 
   async function preloadMenus(account) {
-    const paths = roleMenuKey(account.role)==="FARMER" ? window.SmartKrishiFarmerPages.paths.filter(p=>p!=="farmer/dashboard") : roleMenuKey(account.role)==="EMPLOYEE" ? window.SmartKrishiEmployeePages.paths(account.role).filter(p=>p!=="employee/field-dashboard") : [...new Set(Object.values(menuReads).flat())].filter(p=>p!=="admin/overview");
-    // Keep the active menu responsive by limiting background work.
-    const run = async () => {
-      while(session===account && paths.length) {
-        const path=paths.shift();
-        try { await sessionRequest(account,path); } catch {}
+    const paths = roleMenuKey(account.role)==="FARMER"
+      ? window.SmartKrishiFarmerPages.paths.filter(p=>p!=="farmer/dashboard").slice(0,2)
+      : roleMenuKey(account.role)==="EMPLOYEE"
+        ? window.SmartKrishiEmployeePages.paths(account.role).filter(p=>p!=="employee/field-dashboard").slice(0,2)
+        : [...new Set(Object.values(menuReads).flat())].filter(p=>p!=="admin/overview").slice(0,2);
+    await Promise.all(paths.map(path=>sessionRequest(account,path).catch(()=>null)));
+  }
+
+  function renderBootstrap(root, data) {
+    const summary=data.summary||{}, role=data.role, key=roleMenuKey(role);
+    const kpis=key==="ADMIN"
+      ? [["Registered accounts",summary.registered_accounts],["Farmers",summary.farmers],["Employees",summary.employees],["Open requests",summary.open_requests],["Open audits",summary.open_audits],["Active advisories",summary.active_advisories]]
+      : key==="EMPLOYEE"
+        ? [["Assigned farmers",summary.assigned_farmers],["Inspections today",summary.inspections_today],["Open requests",summary.open_requests],["Open tickets",summary.open_tickets]]
+        : [["Farm area",Number(summary.acreage||0).toFixed(2)+" acres"],["Active crops",summary.active_crops],["Recorded revenue",money(summary.revenue)],["Recorded expenses",money(summary.expenses)],["Open requests",summary.open_requests]];
+    const cards=elNode("div",null,"portal-stat-grid");
+    for(const [label,value] of kpis)cards.append(stat(label,value??0));
+    const quick=cardSection("Portal workspace",[]);
+    const links=elNode("div",null,"portal-list-cards");
+    for(const [page,icon,label] of menuManifest[key].filter(row=>row[0]!=="overview").slice(0,6)){
+      const button=elNode("button",icon+"  "+label,"btn btn-outline");
+      button.type="button";button.addEventListener("click",()=>void renderPage(page));links.append(button);
+    }
+    quick.append(links);
+    root.replaceChildren(cards,quick);
+  }
+
+  async function hydrateBootstrap(account) {
+    if(session!==account)return;
+    const root=el("portal-content");
+    root.replaceChildren(cardSection("Loading your portal", [elNode("div",null,"menu-skeleton")]));
+    el("portal-data-label").textContent="UPDATING DATA";
+    try {
+      const result=await sessionRequest(account,"bootstrap");
+      if(session!==account)return;
+      const data=result.body?.data;
+      if(!result.ok||data?.role!==account.role)throw new Error("Portal session unavailable");
+      account.bootstrap=data;
+      el("portal-user-label").textContent=data.user?.name||data.user?.email||account.role;
+      connectionStateForBootstrap(true);
+      renderBootstrap(root,data);
+      void preloadMenus(account);
+    } catch {
+      if(session===account) {
+        el("portal-data-label").textContent="SERVER DATA UNAVAILABLE";
+        root.replaceChildren(empty("Portal data unavailable","The server could not load your account summary. Select Refresh to try again."));
       }
-    };
-    await Promise.all([run(),run()]);
+    }
+  }
+  function connectionStateForBootstrap(connected) {
+    const badge=el("portal-data-badge");
+    badge.classList.toggle("portal-offline",!connected);
+    el("portal-data-label").textContent=connected?"CONNECTED SERVER DATA":"SERVER DATA UNAVAILABLE";
   }
 
   async function refreshActivePage() {
     if (!session) return;
     session.reads.clear();
+    if(activePage==="overview") {
+      delete session.bootstrap;
+      await hydrateBootstrap(session);
+      return;
+    }
     await renderPage(activePage);
   }
 
@@ -286,6 +377,11 @@
         throw error;
       }
     };
+    if(page==="overview"&&account.bootstrap) {
+      renderBootstrap(c,account.bootstrap);
+      connectionState(true);
+      return;
+    }
     if(roleMenuKey(account.role)==="FARMER") {
       const actual=page==="settings"?"profile":page;
       el("portal-title").textContent=window.SmartKrishiFarmerPages.titles[actual]||"Farmer workspace";
@@ -298,7 +394,7 @@
         el("portal-page-subtitle").textContent=[p.farmer_code,p.village,p.district].filter(Boolean).join(" · ");
         const lang=p.preferred_lang;
         const labels={kn:["ಮುಖಪುಟ","ಬೆಳೆಗಳು","ಹಿಂದಿನ ದಾಖಲೆ","ಅಗತ್ಯಗಳು","ಭವಿಷ್ಯ","ಲೆಕ್ಕಪತ್ರ","ಮಾರುಕಟ್ಟೆ","ಯೋಜನೆಗಳು"],hi:["होम","फसलें","पिछला ऑडिट","आवश्यकताएँ","भविष्य","बहीखाता","मंडी","योजनाएँ"]};
-        [...el("portal-nav").querySelectorAll("button")].forEach((b,i)=>{b.lastElementChild.textContent=labels[lang]?.[i]||portalMenus.FARMER[i][2];});
+        [...el("portal-nav").querySelectorAll("button")].forEach((b,i)=>{b.lastElementChild.textContent=labels[lang]?.[i]||menuManifest.FARMER[i][2];});
       };
       await window.SmartKrishiFarmerPages.mount(actual,c,portalRequest,renderPage,stillActive,profile,message=>signOut(message));
       return;
@@ -380,16 +476,61 @@
     else if(page==="requests"){c.append(cardSection("Farmer Request Queue",[gridTable(["Farmer","District","Request","Category","Priority","Status","Received"],listOf(d.requests),x=>[x.farmer_name,x.farmer_district,x.title,x.category,x.priority,x.status,date(x.created_at)],"No farmer requirements have been submitted.")]));}
     else if(page==="activity"||page==="roles-logs"){let auditRows=listOf(d.activity);if(session.role!=="ADMIN"){const result=await request("admin/audit-logs",{token:session.token});if(result.ok)auditRows=listOf(result.body?.data);}if(sequence!==pageRenderSequence)return;c.append(cardSection(page==="roles-logs"?"Staff Accounts & Activity":"Recent Activity",[gridTable(["Person","Role","Action","Details","Time"],auditRows,x=>[x.user_name||x.actor_name,x.user_role||x.actor_role,x.action_type||x.action,x.description||x.entity_type,date(x.created_at||x.timestamp)],"No platform activity records are available.")]));}
   }
-  function showPortal(role, token) {
-    const group=roles[role];sessionRequests=new AbortController();session={role,token,reads:new Map(),controller:sessionRequests};portalData={};portalDataLoaded=false;el("login-form").reset();clearOtp();el("login-status").textContent="";el("sign-in").hidden=true;el("portal-view").hidden=false;el("portal-title").textContent=`${group} portal`;el("portal-title").focus();el("portal-user-label").textContent=group;buildPortalNav(role);activePage="overview";clearRegistration();if(group==="Employee"){
+  function rememberSession(token) {
+    try { window.sessionStorage.setItem("smart-krishi-session", token); } catch {}
+  }
+  function forgetSession() {
+    try { window.sessionStorage.removeItem("smart-krishi-session"); } catch {}
+  }
+  function storedSession() {
+    try { return window.sessionStorage.getItem("smart-krishi-session"); } catch { return null; }
+  }
+  function roleFromToken(token) {
+    try {
+      const encoded = token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/");
+      const payload = JSON.parse(window.atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+      return payload.exp > Date.now() / 1000 && Object.hasOwn(roles, payload.role) ? payload.role : null;
+    } catch { return null; }
+  }
+  function showPortal(role, token, deferInitialLoad = false) {
+    const group=roles[role];sessionRequests=new AbortController();session={role,token,reads:new Map(),controller:sessionRequests};portalData={};portalDataLoaded=false;el("login-form").reset();resetPortalFields();el("login-status").textContent="";el("sign-in").hidden=true;el("portal-view").hidden=false;el("portal-title").textContent=`${group} portal`;el("portal-title").focus();el("portal-user-label").textContent=group;buildPortalNav(role);activePage="overview";clearRegistration();if(group==="Employee"){
       window.addEventListener("online",()=>{const account=session;if(account&&roleMenuKey(account.role)==="EMPLOYEE")void window.SmartKrishiEmployeePages.reconnect((path,options)=>sessionRequest(account,path,options),account.role).catch(()=>{});},{signal:sessionRequests.signal});
     }
-    if(["Admin","Employee","Farmer"].includes(group)){
-      const account=session;
-      void renderPage("overview").finally(()=>{
-        if(session===account)void preloadMenus(account);
-      });
-    }else void loadPortalData();
+    rememberSession(token);
+    if(deferInitialLoad) return;
+    hydrateBootstrap(session);
+  }
+
+  async function restoreSession(token) {
+    const role = roleFromToken(token);
+    if (!role) { forgetSession(); void loadRegistration(); return; }
+    showPortal(role, token, true);
+    const account = session;
+    try {
+      const checked = await request("bootstrap", {token});
+      if (account !== session) return;
+      if (checked.status === 401 || checked.status === 403 ||
+          (checked.ok && checked.body?.data?.role !== role)) {
+        signOut("Session expired. Sign in again.");
+        void loadRegistration();
+        return;
+      }
+      if (!checked.ok) {
+        connectionStateForBootstrap(false);
+        el("portal-content").replaceChildren(empty("Server is warming up", "Your portal menu is ready. Select Refresh when the server is available."));
+        return;
+      }
+      account.bootstrap=checked.body.data;
+      el("portal-user-label").textContent=account.bootstrap.user?.name||account.bootstrap.user?.email||role;
+      connectionStateForBootstrap(true);
+      renderBootstrap(el("portal-content"),account.bootstrap);
+      void preloadMenus(account);
+    } catch {
+      if (account === session) {
+        connectionStateForBootstrap(false);
+        el("portal-content").replaceChildren(empty("Server is warming up", "Your portal menu is ready. Select Refresh when the server is available."));
+      }
+    }
   }
 
   async function onSubmit(event) {
@@ -399,7 +540,7 @@
     const identifier = el("identifier").value.trim();
     const password = el("password").value;
     if (!path || !identifier || !password) {
-      el("login-status").textContent = "Enter your email, username, or phone number and password.";
+      el("login-status").textContent = "Enter your email or account ID and password.";
       return;
     }
     loginPending = true;
@@ -407,28 +548,17 @@
     el("login-status").textContent = "Signing in…";
     try {
       const payload = { identifier, password };
-      if(el("portal").value!=="admin"){
-        if(el("portal").value==="employee")payload.staffRole=el("staff-role").value;
-        payload.otp=el("staff-otp").value.trim();
-        payload.newPassword=el("staff-new-password").value;
-      }
+      payload.newPassword=el("staff-new-password").value;
       const login = await request(path, {method: "POST", data: payload});
       const result = login.body?.data;
-      if(login.ok && el("portal").value!=="admin" && result?.mfaRequired && !result.token){
-        el("staff-otp-field").hidden=false;
-        if(result.setupKey){el("staff-key").textContent=result.setupKey;el("staff-enrollment").hidden=false;}
-        el("staff-password-field").hidden=!result.forcePasswordChange;
-        el("login-status").textContent=result.setupKey?"Set up your authenticator, then re-enter the password.":"Enter your authenticator code and any required new password, then sign in.";
+      if(login.ok && result?.forcePasswordChange && !result.token){
+        el("staff-password-field").hidden=false;
+        el("login-status").textContent="Choose a new password with at least 12 characters, then sign in again.";
         return;
       }
       if (!login.ok || typeof result?.token !== "string" || !result.token ||
           !Object.hasOwn(roles, result.role) || roles[result.role].toLowerCase() !== el("portal").value || result.forcePasswordChange === true) {
         el("login-status").textContent = failureMessage(login);
-        return;
-      }
-      const checked = await request("session", {token: result.token});
-      if (!checked.ok || checked.body.data?.role !== result.role) {
-        el("login-status").textContent = "Your session could not be verified. Please sign in again.";
         return;
       }
       showPortal(result.role, result.token);
@@ -443,30 +573,14 @@
   }
 
   const registration = {enabled: false, inPerson: false};
-  let applicationQuestion = null;
   let registrationVersion = 0;
   function clearRegistration() {
     registrationVersion++;
-    for (const id of ["apply","enroll","activate"]) el(id).reset();
-    el("activate").hidden = true;
+    for (const id of ["apply","enroll"]) el(id).reset();
     el("enroll").hidden = false;
-    el("setup-key").textContent = "";
     el("registration-status").textContent = "";
     el("activation").open = false;
     el("registration").open = false;
-  }
-
-  async function nextApplicationQuestion() {
-    applicationQuestion = null;
-    const label = el("request-question");
-    el("apply").elements.mathAnswer.value = "";
-    label.textContent = "Loading question…";
-    try {
-      const {body} = await request("auth/login-question");
-      const q = body.data;
-      applicationQuestion = q.id;
-      label.textContent = "Security check: " + q.left + " + " + q.right + " = ?";
-    } catch { label.textContent = "Try New question."; }
   }
 
   async function loadRegistration() {
@@ -482,7 +596,6 @@
     el("apply").hidden = !registration.enabled;
     el("activation").hidden = !registration.inPerson;
     if (location.hash === "#registration") el("registration").open = true;
-    if (registration.enabled && el("registration").open) void nextApplicationQuestion();
   }
 
   async function register(event) {
@@ -493,31 +606,36 @@
     const version = registrationVersion;
     const data = Object.fromEntries(new FormData(form));
     const action = form.id;
-    if (action === "apply") data.questionId = applicationQuestion;
-    if (action === "activate") data.activationCode = el("enroll").elements.activationCode.value;
+    if (action === "apply") {
+      if (data.password !== data.confirmPassword) {
+        status.textContent = "The passwords do not match.";
+        return;
+      }
+    }
     button.disabled = true;
     status.textContent = "Please wait…";
     try {
-      const path = "auth/registration" + (action === "apply" ? "" : "/" + action);
+      const path = action === "apply" ? "auth/registration" : "auth/registration/activate";
       const res = await request(path, {method:"POST",data});
       if (session || version !== registrationVersion) return;
       if (!res.ok) {
-        status.textContent = action === "apply" ? "Check your mobile number and answer the new question."
-          : "Check your code and password. If the code expired or you reached five attempts, return to your office.";
+        status.textContent = res.status === 409 ? "An account or registration already uses this email or mobile number."
+          : action === "apply" ? "Check the registration details and try again."
+          : "Check your activation code. If it expired or you reached five attempts, return to your office.";
         return;
       }
       if (action === "apply") {
         form.reset();
+        el("portal").value = "farmer";
+        resetPortalFields();
+        el("identifier").value = data.email;
+        el("password").value = "";
         status.textContent = "Request received. New applications await verification. Existing accounts are unchanged.";
-      } else if (action === "enroll") {
-        form.hidden = true;
-        el("setup-key").textContent = res.body.data.setupKey;
-        el("activate").hidden = false;
-        status.textContent = "";
+        el("identifier").focus();
       } else {
         clearRegistration();
         el("portal").value = "farmer";
-        clearOtp();
+        resetPortalFields();
         el("identifier").value = res.body.data.farmerId;
         el("password").value = "";
         el("login-status").textContent = "Activated. Save your farmer ID and sign in with your password.";
@@ -526,8 +644,7 @@
     } catch { if (version === registrationVersion) status.textContent = "Connection failed. Check your connection."; }
     finally {
       button.disabled = false;
-      if (action === "apply" && !session) void nextApplicationQuestion();
-      if (action === "activate") form.reset();
+      if (action === "enroll") form.reset();
     }
   }
 
@@ -559,8 +676,6 @@
         check.onchange = () => { button.disabled = !check.checked; };
         const passwordLabel=elNode("label","Confirm administrator password");
         const pass=elNode("input");pass.type="password";pass.autocomplete="current-password";pass.required=true;passwordLabel.append(pass);
-        const otpLabel=elNode("label","Administrator authenticator code (if enrolled)");
-        const otp=elNode("input");otp.inputMode="numeric";otp.maxLength=6;otp.autocomplete="one-time-code";otpLabel.append(otp);
         const output = document.createElement("output");
         output.hidden = true;
         button.onclick = async () => {
@@ -569,9 +684,9 @@
           output.hidden = false;
           try {
             const res = await request("admin/registrations/" + row.id + "/verify", {
-              token:current.token, method:"POST", data:{verifiedInPerson:true,password:pass.value,otp:otp.value}
+              token:current.token, method:"POST", data:{verifiedInPerson:true,password:pass.value}
             });
-            pass.value="";otp.value="";
+            pass.value="";
             if (session !== current || sequence!==pageRenderSequence) return;
             if (!res.ok) throw new Error();
             output.textContent = "Hand over privately now. Valid 30 minutes. " + res.body.data.activationCode;
@@ -579,30 +694,24 @@
             button.disabled = false;
             button.onclick = () => card.remove();
             setTimeout(() => card.remove(), 60000);
-          } catch { pass.value="";otp.value="";button.disabled=false;check.disabled=false;output.textContent = "Approval failed. Confirm your password and authenticator if enrolled, then retry."; }
+          } catch { pass.value="";button.disabled=false;check.disabled=false;output.textContent = "Approval failed. Confirm your password and try again."; }
         };
-        card.append(label,passwordLabel,otpLabel,button,output);
+        card.append(label,passwordLabel,button,output);
       }
     } catch { if (session === current) list.textContent = "Could not load applications. Please sign in again."; }
   }
 
   el("refresh-reviews").onclick = showReviews;
-  el("new-request-question").onclick = nextApplicationQuestion;
   el("registration").ontoggle = () => {
     if (!el("registration").open) clearRegistration();
-    else if (registration.enabled) void nextApplicationQuestion();
   };
-  el("activation").ontoggle = () => {
-    if (!el("activation").open && el("setup-key").textContent) clearRegistration();
-  };
-  for (const id of ["apply","enroll","activate"]) el(id).addEventListener("submit", register);
+  for (const id of ["apply","enroll"]) el(id).addEventListener("submit", register);
   window.addEventListener("pagehide", clearRegistration);
 
   el("login-form").addEventListener("submit", onSubmit);
-  el("staff-role").addEventListener("change",clearOtp);
   el("portal").addEventListener("change", () => {
     el("sign-in-title").textContent=el("portal").value==="employee"?"Employee Staff Sign In":el("portal").value==="admin"?"Admin Sign In":"Sign in to Smart Krishi";
-    clearOtp();
+    resetPortalFields();
     el("password").value = "";
     el("login-status").textContent = "";
   });
@@ -611,10 +720,13 @@
   el("refresh-page").addEventListener("click",()=>void refreshActivePage());
   try {
     api = configuredApi();
-    void loadRegistration();
+    const savedToken = storedSession();
+    if (savedToken) void restoreSession(savedToken);
+    else void loadRegistration();
     el("login-status").textContent = "";
     el("login-fields").disabled = false;
   } catch (error) {
     el("login-status").textContent = error.message;
+    el("login-fields").disabled = false;
   }
 })();

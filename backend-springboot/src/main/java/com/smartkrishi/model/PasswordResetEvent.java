@@ -12,7 +12,7 @@ public class PasswordResetEvent {
     private Long targetUserId;
     private Long initiatedBy;
     @Column(nullable = false, length = 24)
-    private String mode; // OTP_LINK | TEMP_PWD | SELF_SERVICE
+    private String mode; // TEMP_PWD | SELF_SERVICE
     @Column(nullable = false, length = 500)
     private String reason;
     private String tokenHash;

@@ -18,22 +18,18 @@ import java.util.Date;
 public class JwtService {
     private final SecretKey key;
     private final long expiryMinutes;
-    private final long stepUpMinutes;
-
     public JwtService(@Value("${smartkrishi.jwt.secret}") String secret,
-                      @Value("${smartkrishi.jwt.expiry-minutes:480}") long expiryMinutes,
-                      @Value("${smartkrishi.jwt.step-up-expiry-minutes:5}") long stepUpMinutes) {
+                      @Value("${smartkrishi.jwt.expiry-minutes:480}") long expiryMinutes) {
         try {
             byte[] keyBytes = MessageDigest.getInstance("SHA-256").digest(secret.getBytes(StandardCharsets.UTF_8));
             this.key = Keys.hmacShaKeyFor(keyBytes);
             this.expiryMinutes = expiryMinutes;
-            this.stepUpMinutes = stepUpMinutes;
         } catch (Exception e) {
             throw new IllegalStateException("JWT key init failed", e);
         }
     }
 
-    public String issueAccessToken(User user, boolean stepUpVerified) {
+    public String issueAccessToken(User user) {
         Instant now = Instant.now();
         var builder = Jwts.builder()
                 .subject(String.valueOf(user.getId()))
@@ -43,9 +39,6 @@ public class JwtService {
                 .claim("code", user.getUsernameCode())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(expiryMinutes, ChronoUnit.MINUTES)));
-        if (stepUpVerified) {
-            builder.claim("stepUpExp", now.plus(stepUpMinutes, ChronoUnit.MINUTES).getEpochSecond());
-        }
         return builder.signWith(key).compact();
     }
 

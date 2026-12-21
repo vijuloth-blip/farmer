@@ -7,8 +7,6 @@ import com.smartkrishi.config.JwtService;
 import com.smartkrishi.model.User;
 import com.smartkrishi.repository.UserRepository;
 import com.smartkrishi.service.AdminSecurityService;
-import com.smartkrishi.service.TotpService;
-import com.smartkrishi.service.FarmerLoginQuestion;
 import org.springframework.http.CacheControl;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,16 +26,14 @@ public class AuthController {
     private final JwtService jwt;
     private final AdminSecurityService secService;
     private final AuditLogService audit;
-    private final TotpService totp;
 
     public AuthController(UserRepository userRepo, PasswordEncoder encoder, JwtService jwt,
-                          AdminSecurityService secService, AuditLogService audit, TotpService totp) {
+                          AdminSecurityService secService, AuditLogService audit) {
         this.userRepo = userRepo;
         this.encoder = encoder;
         this.jwt = jwt;
         this.secService = secService;
         this.audit = audit;
-        this.totp = totp;
     }
 
     @PostMapping({"/auth/login", "/employee/auth/login", "/admin/auth/login"})
@@ -47,15 +43,13 @@ public class AuthController {
         String password = body.getOrDefault("password", "");
         String path = req.getRequestURI();
         boolean farmer = path.endsWith("/v1/auth/login");
-        User user = userRepo.findByEmailIgnoreCase(identifier)
-                .or(() -> userRepo.findByUsernameCodeIgnoreCase(identifier))
-                .or(() -> userRepo.findByMobileNumber(identifier))
-                .or(() -> farmer && identifier.matches("[6-9][0-9]{9}")
-                        ? userRepo.findByMobileNumber("+91" + identifier)
-                        : java.util.Optional.empty())
-                .orElse(null);
+        User user = userRepo.findByEmailIgnoreCase(identifier).orElse(null);
+        // Farmer and employee IDs are login aliases; mobile numbers are not credentials.
+        if (user == null && (farmer || path.contains("/employee/"))) {
+            user = userRepo.findByUsernameCodeIgnoreCase(identifier).orElse(null);
+        }
 
-        if (user == null || !"ACTIVE".equalsIgnoreCase(user.getStatus())) {
+        if (user == null || !user.isActive() || !"ACTIVE".equalsIgnoreCase(user.getStatus())) {
             return ResponseEntity.status(401).body(ApiResponse.fail("Invalid credentials"));
         }
         if (user.getLockedUntil() != null) {
@@ -83,57 +77,29 @@ public class AuthController {
             return ResponseEntity.status(403).body(ApiResponse.fail("Temporary password expired; request Admin reset", List.of("TEMP_PASSWORD_EXPIRED")));
         }
 
-        boolean employee = path.contains("/employee/");
-        boolean secureLogin=employee||(farmer&&(user.isMfaEnrolled()||user.isForcePasswordChange()));
-        if (secureLogin) {
-            if (employee && body.get("staffRole") != null && !user.getRole().equals(body.get("staffRole")))
-                return ResponseEntity.status(403).body(ApiResponse.fail("Employee role mismatch", List.of("PORTAL_MISMATCH")));
-            String otp = body.getOrDefault("otp", "");
-            if (!user.isMfaEnrolled() && otp.isBlank()) {
-                if (user.getMfaSecretEnc() == null) {
-                    user.setMfaSecretEnc(totp.generateEncryptedSecret());
-                    userRepo.save(user);
-                }
-                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok("Set up authenticator",Map.of(
-                        "setupKey",totp.enrollmentKey(user.getMfaSecretEnc()),"forcePasswordChange",user.isForcePasswordChange(),"mfaRequired",true)));
-            }
-            if (otp.isBlank())
-                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok("Authenticator required",Map.of("mfaRequired",true,"forcePasswordChange",user.isForcePasswordChange())));
-            if (!totp.verifyCode(user.getMfaSecretEnc(),otp)) {
-                recordFailure(user,req);
-                return ResponseEntity.status(401).body(ApiResponse.fail("Invalid authenticator code",List.of("INVALID_OTP")));
-            }
-            if(user.isForcePasswordChange()){
-                String next=body.getOrDefault("newPassword","");
-                if(next.length()<12 || next.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72 || encoder.matches(next,user.getPasswordHash()))
-                    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok("Choose a new password",Map.of("mfaRequired",true,"forcePasswordChange",true)));
-                user.setPasswordHash(encoder.encode(next));
-                user.setForcePasswordChange(false);
-                user.setPasswordChangedAt(LocalDateTime.now());
-                user.setTempPasswordExpiresAt(null);
-                user.setTokenVersion(user.getTokenVersion()+1);
-            }
-            if(!user.isMfaEnrolled()){
-                user.setMfaEnrolled(true);
-                user.setTokenVersion(user.getTokenVersion()+1);
-            }
-        }
         if (user.isForcePasswordChange()) {
-            return ResponseEntity.status(403).body(ApiResponse.fail("Contact your administrator to change your password", List.of("PASSWORD_CHANGE_REQUIRED")));
+            String next = body.getOrDefault("newPassword", "");
+            if (next.isBlank()) return ResponseEntity.ok(ApiResponse.ok("Choose a new password", Map.of("forcePasswordChange", true)));
+            if (next.length() < 12 || next.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72 || encoder.matches(next, user.getPasswordHash()))
+                return ResponseEntity.badRequest().body(ApiResponse.fail("Choose a different password with at least 12 characters"));
+            user.setPasswordHash(encoder.encode(next));
+            user.setForcePasswordChange(false);
+            user.setPasswordChangedAt(LocalDateTime.now());
+            user.setTempPasswordExpiresAt(null);
+            user.setTokenVersion(user.getTokenVersion() + 1);
         }
         user.setFailedAttempts(0);
         user.setLockedUntil(null);
         userRepo.save(user);
 
-        String token = jwt.issueAccessToken(user, secureLogin);
+        String token = jwt.issueAccessToken(user);
         return ResponseEntity.ok(ApiResponse.ok("Login successful", Map.of(
                 "token", token,
                 "role", user.getRole(),
                 // Existing email-only accounts can have no optional display code.
                 "usernameCode", java.util.Objects.requireNonNullElse(user.getUsernameCode(), ""),
                 "preferredLang", java.util.Objects.requireNonNullElse(user.getPreferredLang(), "en"),
-                "forcePasswordChange", user.isForcePasswordChange(),
-                "mfaRequired", false
+                "forcePasswordChange", user.isForcePasswordChange()
         )));
     }
 
@@ -145,8 +111,8 @@ public class AuthController {
         if(next.length()<12||next.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72||encoder.matches(next,user.getPasswordHash()))
             return ResponseEntity.badRequest().body(ApiResponse.fail("Use a new password of at least 12 characters and at most 72 bytes"));
         if(user.getLockedUntil()!=null&&user.getLockedUntil().isAfter(LocalDateTime.now()))return ResponseEntity.status(423).body(ApiResponse.fail("Account temporarily locked"));
-        if(!encoder.matches(body.getOrDefault("password",""),user.getPasswordHash())||(user.isMfaEnrolled()&&!totp.verifyCode(user.getMfaSecretEnc(),body.get("otp")))){
-            recordFailure(user,req);return ResponseEntity.status(403).body(ApiResponse.fail("Password or authenticator code incorrect"));
+        if(!encoder.matches(body.getOrDefault("password",""),user.getPasswordHash())){
+            recordFailure(user,req);return ResponseEntity.status(401).body(ApiResponse.fail("Invalid credentials"));
         }
         user.setPasswordHash(encoder.encode(next));user.setPasswordChangedAt(LocalDateTime.now());user.setTokenVersion(user.getTokenVersion()+1);
         user.setFailedAttempts(0);user.setLockedUntil(null);userRepo.save(user);

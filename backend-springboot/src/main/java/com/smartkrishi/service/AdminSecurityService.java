@@ -9,6 +9,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -16,7 +18,7 @@ import java.util.*;
 
 /**
  * Core service for Menu Tab 9 (/admin/security):
- * - Global Staff & Farmer 2FA toggles (Super Admin step-up required for disabling staff 2FA)
+ * - Global Staff & Farmer 2FA policy toggles (policy metadata does not block password sign-in)
  * - Per-user 2FA override (is_2fa_required_override preserving global policy defaults)
  * - Admin password resets with token_version++ immediate JWT invalidation & reason audit
  * - Admin-only new Employee ID (EMP-{DIST}-{SEQ}) + CSPRNG temp password (12-14 chars, shown ONCE)
@@ -35,12 +37,13 @@ public class AdminSecurityService {
     private final PasswordEncoder passwordEncoder;
     private final CryptoService crypto;
     private final AuditLogService audit;
+    private final JdbcTemplate db;
 
     public AdminSecurityService(UserRepository userRepo, EmployeeProfileRepository empRepo,
                                 EmployeeIdSequenceRepository seqRepo, SecurityPolicyRepository policyRepo,
                                 UserSessionRepository sessionRepo, PasswordResetEventRepository resetRepo,
                                 SecurityThreatEventRepository threatRepo, PasswordEncoder passwordEncoder,
-                                CryptoService crypto, AuditLogService audit) {
+                                CryptoService crypto, AuditLogService audit, JdbcTemplate db) {
         this.userRepo = userRepo;
         this.empRepo = empRepo;
         this.seqRepo = seqRepo;
@@ -51,6 +54,7 @@ public class AdminSecurityService {
         this.passwordEncoder = passwordEncoder;
         this.crypto = crypto;
         this.audit = audit;
+        this.db = db;
     }
 
     public SecurityPolicy getPolicy() {
@@ -77,15 +81,11 @@ public class AdminSecurityService {
     }
 
     @Transactional
-    public SecurityPolicy updateGlobalPolicy(User actor, Map<String, Object> patch, boolean stepUpOk, String reason, String ip) {
+    public SecurityPolicy updateGlobalPolicy(User actor, Map<String, Object> patch, String reason, String ip) {
         if (!RoleHierarchy.isSuperAdmin(actor.getRole())) {
             throw new SecurityException("Only Super Admin may modify global security policies");
         }
         SecurityPolicy p = getPolicy();
-        boolean disablingStaff2fa = patch.containsKey("globalStaff2fa") && Boolean.FALSE.equals(patch.get("globalStaff2fa")) && p.isGlobalStaff2fa();
-        if (disablingStaff2fa && !stepUpOk) {
-            throw new SecurityException("Fresh step-up 2FA verification is required before disabling Global Staff 2FA");
-        }
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("Mandatory audit reason is required for global security changes");
         }
@@ -128,7 +128,7 @@ public class AdminSecurityService {
     }
 
     @Transactional
-    public Map<String, Object> resetPassword(User actor, Long targetUserId, String mode, String reason, String ip) {
+    public Map<String, Object> resetPassword(User actor, Long targetUserId, String reason, String ip) {
         User target = userRepo.findById(targetUserId).orElseThrow(() -> new IllegalArgumentException("User not found"));
         if (!RoleHierarchy.canManageUser(actor.getRole(), target.getRole())) {
             throw new SecurityException("Privilege Guard: cannot reset password of " + target.getRole());
@@ -136,7 +136,8 @@ public class AdminSecurityService {
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("Mandatory reason note is required for password reset");
         }
-        String useMode = "OTP_LINK".equalsIgnoreCase(mode) ? "OTP_LINK" : "TEMP_PWD";
+        // Password reset uses a one-time temporary password. No OTP or email-link flow exists.
+        String useMode = "TEMP_PWD";
         LocalDateTime now = LocalDateTime.now();
 
         // Increment token_version & revoke active sessions immediately
@@ -196,10 +197,35 @@ public class AdminSecurityService {
                                                          String districtCode, String blockName,
                                                          String email, String mobile,
                                                          boolean require2fa, boolean forcePwdChange, String ip) {
+        fullName = fullName == null ? "" : fullName.strip();
+        blockName = blockName == null ? "" : blockName.strip();
+        role = role == null ? "" : role.strip().toUpperCase();
+        if (fullName.isBlank() || fullName.length() > 100 || blockName.isBlank() || blockName.length() > 80)
+            throw new IllegalArgumentException("Enter a valid employee name and assigned block");
+        if (!RoleHierarchy.STAFF_ROLES.contains(role))
+            throw new IllegalArgumentException("Select a supported employee role");
+        email = email == null || email.isBlank() ? null : email.strip().toLowerCase(java.util.Locale.ROOT);
+        if (email != null && (email.length() > 254 || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")))
+            throw new IllegalArgumentException("Enter a valid employee email address");
+        mobile = mobile == null ? null : mobile.replaceAll("[ ()-]", "");
+        if (mobile != null && !mobile.isBlank()) {
+            if (mobile.matches("[6-9]\\d{9}")) mobile = "+91" + mobile;
+            if (!mobile.matches("\\+91[6-9]\\d{9}")) throw new IllegalArgumentException("Enter a valid Indian mobile number");
+        } else mobile = null;
         if (!RoleHierarchy.canManageUser(actor.getRole(), role)) {
             throw new SecurityException("Privilege Guard: cannot provision role " + role);
         }
-        String code = (districtCode == null || districtCode.isBlank()) ? "DVG" : districtCode.toUpperCase();
+        if (email != null) lockAccountKey("account-email:" + email);
+        if (mobile != null) lockAccountKey("account-mobile:" + mobile);
+        if (email != null && userRepo.findByEmailIgnoreCase(email).isPresent())
+            throw new DataIntegrityViolationException("An account already uses this email address");
+        if (mobile != null && (userRepo.findByMobileNumber(mobile).isPresent()
+                || userRepo.findByMobileNumber(mobile.substring(3)).isPresent()
+                || userRepo.findByMobileNumber(mobile.substring(1)).isPresent()))
+            throw new DataIntegrityViolationException("An account already uses this mobile number");
+        String code = (districtCode == null || districtCode.isBlank()) ? "DVG" : districtCode.strip().toUpperCase();
+        if (!code.matches("[A-Z0-9]{2,8}")) throw new IllegalArgumentException("Enter a valid district code");
+        lockAccountKey("employee-id-sequence:" + code);
         EmployeeIdSequence seq = seqRepo.findByDistrictCodeForUpdate(code)
                 .orElseGet(() -> seqRepo.save(new EmployeeIdSequence(code, 49)));
 
@@ -215,6 +241,7 @@ public class AdminSecurityService {
         String tempPwd = crypto.generateTempPassword(14);
         User user = new User();
         user.setUsernameCode(empCode);
+        user.setFullName(fullName);
         user.setEmail(email);
         user.setMobileNumber(mobile);
         user.setRole(role.toUpperCase());
@@ -232,7 +259,7 @@ public class AdminSecurityService {
         profile.setEmpCode(empCode);
         profile.setFullName(fullName);
         profile.setRoleTitle(role);
-        profile.setAssignedDistrict("Davangere");
+        profile.setAssignedDistrict("DVG".equals(code) ? "Davangere" : code);
         profile.setAssignedBlock(blockName);
         empRepo.save(profile);
 
@@ -254,13 +281,14 @@ public class AdminSecurityService {
         return out;
     }
 
+    private void lockAccountKey(String key) {
+        db.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 1))", rs -> null, key);
+    }
+
     @Transactional
-    public int revokeAllSessions(User actor, boolean stepUpOk, String reason, String ip) {
+    public int revokeAllSessions(User actor, String reason, String ip) {
         if (!RoleHierarchy.isSuperAdmin(actor.getRole())) {
             throw new SecurityException("Only Super Admin may trigger Revoke All Sessions");
-        }
-        if (!stepUpOk) {
-            throw new SecurityException("Fresh step-up 2FA verification is required before revoking all sessions");
         }
         int revoked = sessionRepo.revokeAllGlobal(LocalDateTime.now());
         // Bump token_version on all users so every outstanding JWT is immediately rejected (HTTP 401)

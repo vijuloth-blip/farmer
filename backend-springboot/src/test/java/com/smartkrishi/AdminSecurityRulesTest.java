@@ -33,18 +33,14 @@ class AdminSecurityRulesTest {
     }
 
     @Test
-    void testCsprngTempPasswordAndAesGcmRoundTrip() {
-        CryptoService cs = new CryptoService("unit-test-encryption-key-material-2026");
+    void testCsprngTempPassword() {
+        CryptoService cs = new CryptoService();
         String pwd = cs.generateTempPassword(14);
         assertEquals(14, pwd.length());
         assertTrue(pwd.chars().anyMatch(Character::isUpperCase));
         assertTrue(pwd.chars().anyMatch(Character::isLowerCase));
         assertTrue(pwd.chars().anyMatch(Character::isDigit));
 
-        String secret = "JBSWY3DPEHPK3PXP";
-        String enc = cs.encryptSecret(secret);
-        assertNotEquals(secret, enc);
-        assertEquals(secret, cs.decryptSecret(enc));
     }
 
     @Test

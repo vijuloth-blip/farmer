@@ -153,7 +153,6 @@
         const row = make("div", null, "security-policy-row");
         const val = !!policy?.[key];
         row.append(make("strong", labelText), make("span", val ? "Enabled" : "Disabled", "security-policy-value"));
-        const stepUpRequired = key === "globalStaff2fa" && val;
         const button = make("button", val ? "Disable" : "Enable", "btn btn-outline");
         button.type = "button";
         button.disabled = role !== "SUPER_ADMIN";
@@ -163,15 +162,7 @@
           if (!reason?.trim()) return;
           button.disabled = true;
           try {
-            let token;
-            if (stepUpRequired) {
-              const otp = window.prompt("Enter the current six-digit Super Admin authenticator code:");
-              if (!otp) return;
-              token = apiData(await request("admin/security/step-up", { method: "POST", data: { otp }, signal: controller.signal })).token;
-            }
-            policy = apiData(await request("admin/security/global-policy", {
-              method: "PATCH", data: { [key]: !val, reason: reason.trim() }, token, signal: controller.signal,
-            }));
+            policy = apiData(await savePolicy({ [key]: !val }, reason.trim()));
             status.textContent = "Global policy updated and audited."; render();
           }
           catch (error) { if (!controller.signal.aborted && error.message !== "Session ended") status.textContent = "Policy update failed. No change was confirmed by the server."; }

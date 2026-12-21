@@ -9,7 +9,7 @@ class PortalTest {
         assertEquals(accessAdvice("""{"errors":["PORTAL_MISMATCH"]}"""),
             accessAdvice("""{"message":"Admin privileges required"}"""))
         check(accessAdvice("""{"message":"Temporary password expired; request Admin reset"}""").contains("reset"))
-        check(accessAdvice("""{"errors":["MFA_SETUP_REQUIRED"]}""").contains("authenticator"))
+        check(accessAdvice("""{"errors":["TEMP_PASSWORD_EXPIRED"]}""").contains("password reset"))
         check(accessAdvice("""{"errors":["PASSWORD_CHANGE_REQUIRED"]}""").contains("change"))
         check(accessAdvice("""{"message":"untrusted response"}""").startsWith("Access denied"))
         check(accessAdvice("not json").startsWith("Access denied"))
@@ -18,12 +18,12 @@ class PortalTest {
     @Test fun knownServerRolesChooseOnlyTheirPortal() {
         assertEquals(Portal.FARMER, Portal.forRole("FARMER"))
         assertEquals(Portal.EMPLOYEE, Portal.forRole("AGRONOMIST"))
+        assertEquals(Portal.ADMIN, Portal.forRole("ADMIN"))
         assertEquals(Portal.ADMIN, Portal.forRole("SUPER_ADMIN"))
     }
 
     @Test fun unknownOrMissingRoleDoesNotOpenAPortal() {
         assertNull(Portal.forRole(null))
-        assertNull(Portal.forRole("ADMIN"))
         assertNull(Portal.forRole("unknown"))
     }
 }

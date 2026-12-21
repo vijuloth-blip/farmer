@@ -7,9 +7,6 @@ import com.smartkrishi.repository.PasswordResetEventRepository;
 import com.smartkrishi.repository.SecurityThreatEventRepository;
 import com.smartkrishi.repository.UserRepository;
 import com.smartkrishi.service.AdminSecurityService;
-import com.smartkrishi.service.TotpService;
-import com.smartkrishi.config.JwtService;
-import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -18,7 +15,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Map;
 
@@ -29,37 +25,14 @@ public class AdminSecurityController {
     private final UserRepository userRepo;
     private final PasswordResetEventRepository resetRepo;
     private final SecurityThreatEventRepository threatRepo;
-    private final TotpService totp;
-    private final JwtService jwt;
 
     public AdminSecurityController(AdminSecurityService secService, UserRepository userRepo,
                                    PasswordResetEventRepository resetRepo,
-                                   SecurityThreatEventRepository threatRepo, TotpService totp, JwtService jwt) {
+                                   SecurityThreatEventRepository threatRepo) {
         this.secService = secService;
         this.userRepo = userRepo;
         this.resetRepo = resetRepo;
         this.threatRepo = threatRepo;
-        this.totp = totp;
-        this.jwt = jwt;
-    }
-
-    @PostMapping("/step-up")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> stepUp(Authentication auth,
-            @RequestBody Map<String, String> body) {
-        User actor = (User) auth.getPrincipal();
-        if (!"SUPER_ADMIN".equals(actor.getRole()) || !actor.isMfaEnrolled()
-                || !totp.verifyCode(actor.getMfaSecretEnc(), body.get("otp"))) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.fail("Administrator authenticator verification failed"));
-        }
-        return ResponseEntity.ok(ApiResponse.ok("Step-up verified", Map.of("token", jwt.issueAccessToken(actor, true))));
-    }
-
-    private boolean isStepUpValid(Authentication auth) {
-        if (auth.getCredentials() instanceof Claims c) {
-            Long exp = c.get("stepUpExp", Long.class);
-            return exp != null && exp > Instant.now().getEpochSecond();
-        }
-        return false;
     }
 
     @GetMapping("/users")
@@ -83,7 +56,7 @@ public class AdminSecurityController {
         User actor = (User) auth.getPrincipal();
         String reason = String.valueOf(body.getOrDefault("reason", ""));
         return ApiResponse.ok("Security policy updated",
-                secService.updateGlobalPolicy(actor, body, isStepUpValid(auth), reason, req.getRemoteAddr()));
+                secService.updateGlobalPolicy(actor, body, reason, req.getRemoteAddr()));
     }
 
     @PatchMapping("/users/{id}/2fa")
@@ -104,10 +77,9 @@ public class AdminSecurityController {
             @PathVariable Long id,
             @RequestBody Map<String, Object> body) {
         User actor = (User) auth.getPrincipal();
-        String mode = String.valueOf(body.getOrDefault("mode", "OTP_LINK"));
         String reason = String.valueOf(body.getOrDefault("reason", ""));
         return ApiResponse.ok("Password reset processed and active sessions revoked",
-                secService.resetPassword(actor, id, mode, reason, req.getRemoteAddr()));
+                secService.resetPassword(actor, id, reason, req.getRemoteAddr()));
     }
 
     @GetMapping("/employees/next-id")
@@ -126,8 +98,8 @@ public class AdminSecurityController {
                 String.valueOf(body.getOrDefault("role", "FIELD_OFFICER")),
                 String.valueOf(body.getOrDefault("districtCode", "DVG")),
                 String.valueOf(body.getOrDefault("assignedBlock", "Davangere Rural")),
-                (String) body.get("email"),
-                (String) body.get("mobile"),
+                body.get("email") instanceof String email ? email : null,
+                body.get("mobile") instanceof String mobile ? mobile : null,
                 Boolean.TRUE.equals(body.getOrDefault("require2faOnFirstLogin", true)),
                 Boolean.TRUE.equals(body.getOrDefault("forcePasswordChange", true)),
                 req.getRemoteAddr()
@@ -142,7 +114,7 @@ public class AdminSecurityController {
             @RequestBody Map<String, Object> body) {
         User actor = (User) auth.getPrincipal();
         String reason = String.valueOf(body.getOrDefault("reason", "Emergency revocation"));
-        int count = secService.revokeAllSessions(actor, isStepUpValid(auth), reason, req.getRemoteAddr());
+        int count = secService.revokeAllSessions(actor, reason, req.getRemoteAddr());
         return ApiResponse.ok("All active sessions revoked", Map.of("sessionsRevoked", count));
     }
 

@@ -7,9 +7,6 @@ import com.smartkrishi.model.FarmerProfile;
 import com.smartkrishi.model.User;
 import com.smartkrishi.repository.FarmerProfileRepository;
 import com.smartkrishi.repository.UserRepository;
-import com.smartkrishi.service.FarmerLoginQuestion;
-import com.smartkrishi.service.TotpService;
-import io.jsonwebtoken.Claims;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -21,7 +18,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
-import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
@@ -30,9 +26,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1")
 public class FarmerRegistrationController {
     private final JdbcTemplate db;
-    private final FarmerLoginQuestion questions;
     private final CryptoService crypto;
-    private final TotpService totp;
     private final PasswordEncoder passwords;
     private final UserRepository users;
     private final FarmerProfileRepository profiles;
@@ -40,14 +34,12 @@ public class FarmerRegistrationController {
     private final boolean inPerson;
     private final SecureRandom random = new SecureRandom();
 
-    public FarmerRegistrationController(JdbcTemplate db, FarmerLoginQuestion questions, CryptoService crypto,
-            TotpService totp, PasswordEncoder passwords, UserRepository users, FarmerProfileRepository profiles,
+    public FarmerRegistrationController(JdbcTemplate db, CryptoService crypto,
+            PasswordEncoder passwords, UserRepository users, FarmerProfileRepository profiles,
             @Value("${smartkrishi.registration.enabled:false}") boolean enabled,
             @Value("${smartkrishi.registration.in-person:false}") boolean inPerson) {
         this.db = db;
-        this.questions = questions;
         this.crypto = crypto;
-        this.totp = totp;
         this.passwords = passwords;
         this.users = users;
         this.profiles = profiles;
@@ -66,7 +58,8 @@ public class FarmerRegistrationController {
 
     private static String field(Map<String,String> body, String key) {
         String value = body.get(key);
-        if (value == null || value.isBlank() || value.length() > 100 || value.chars().anyMatch(Character::isISOControl))
+        int maximum = key.equals("email") ? 254 : 100;
+        if (value == null || value.isBlank() || value.length() > maximum || value.chars().anyMatch(Character::isISOControl))
             throw new IllegalArgumentException("Check your registration details");
         return value.strip();
     }
@@ -75,24 +68,41 @@ public class FarmerRegistrationController {
     @Transactional
     public ResponseEntity<?> submit(@RequestBody Map<String,String> body) {
         checkEnabled();
-        if (!questions.consume(body.get("questionId"), body.get("mathAnswer")))
-            return ResponseEntity.unprocessableEntity().body(ApiResponse.fail("Incorrect or expired answer"));
+        String email = field(body, "email").toLowerCase(java.util.Locale.ROOT);
+        if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) throw new IllegalArgumentException("Enter a valid email address");
+        String password = body.get("password");
+        if (password == null || password.length() < 12 || password.getBytes(StandardCharsets.UTF_8).length > 72)
+            throw new IllegalArgumentException("Use a password of at least 12 characters");
+        if (!password.equals(body.get("confirmPassword"))) throw new IllegalArgumentException("Passwords do not match");
         String number = field(body, "mobile").replaceAll("[ ()-]", "");
         if (number.matches("[6-9]\\d{9}")) number = "+91" + number;
         if (!number.matches("\\+91[6-9]\\d{9}")) throw new IllegalArgumentException("Enter an Indian mobile number");
-        db.update("""
-            INSERT INTO farmer_registration (id, full_name, mobile, district, state_name, village, taluk, acreage, preferred_lang)
-            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
-              (SELECT 1 FROM users WHERE mobile_number IN (?, ?, ?))
+        lockAccountKeys(email, number);
+        if (Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM users WHERE lower(email)=? OR mobile_number IN (?,?,?)) OR EXISTS(SELECT 1 FROM farmer_registration WHERE lower(email)=? OR mobile IN (?,?,?))", Boolean.class,
+                email, number, number.substring(3), number.substring(1), email, number, number.substring(3), number.substring(1))))
+            return ResponseEntity.status(409).body(ApiResponse.fail("An account or registration already uses this email or mobile number"));
+        int inserted = db.update("""
+            INSERT INTO farmer_registration (id, full_name, email, password_hash, mobile, district, state_name, village, taluk, acreage, preferred_lang)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
+              (SELECT 1 FROM users WHERE lower(email)=? OR mobile_number IN (?, ?, ?))
+              AND NOT EXISTS (SELECT 1 FROM farmer_registration WHERE lower(email)=? OR mobile IN (?, ?, ?))
             ON CONFLICT (mobile) DO NOTHING
-            """, UUID.randomUUID(), field(body,"fullName"), number, field(body,"district"), field(body,"state"),
-                optional(body,"village"), optional(body,"taluk"), acreage(body), language(body), number, number.substring(3), number.substring(1));
-        return ResponseEntity.accepted().body(ApiResponse.ok("Request received. New applications await verification.", null));
+            """, UUID.randomUUID(), field(body,"fullName"), email, passwords.encode(password), number, field(body,"district"), field(body,"state"),
+                optional(body,"village"), optional(body,"taluk"), acreage(body), language(body), email, number, number.substring(3), number.substring(1),
+                email, number, number.substring(3), number.substring(1));
+        if (inserted != 1) return ResponseEntity.status(409).body(ApiResponse.fail("An account or registration already uses this email or mobile number"));
+        return ResponseEntity.status(201).body(ApiResponse.ok("Registration received. Sign in after office verification.", null));
     }
 
     private static String optional(Map<String,String> body,String key) {
         String value=body.get(key);
         return value==null||value.isBlank()?null:field(body,key);
+    }
+
+    private void lockAccountKeys(String email, String mobile) {
+        // Share the same database locks with Employee onboarding so the account namespace stays unique.
+        db.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 1))", rs -> null, "account-email:" + email);
+        db.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 1))", rs -> null, "account-mobile:" + mobile);
     }
 
     private static java.math.BigDecimal acreage(Map<String,String> body) {
@@ -132,18 +142,14 @@ public class FarmerRegistrationController {
         User actor = reviewer(auth);
         if (!inPerson || !Boolean.TRUE.equals(body.get("verifiedInPerson")))
             throw new SecurityException("In-person identity and phone verification required");
-        boolean stepUp=auth.getCredentials() instanceof Claims claims && claims.get("stepUpExp") instanceof Number exp && exp.longValue()>Instant.now().getEpochSecond();
-        if(!stepUp){
-            if(actor.getLockedUntil()!=null&&actor.getLockedUntil().isAfter(java.time.LocalDateTime.now()))
-                return ResponseEntity.status(423).body(ApiResponse.fail("Account temporarily locked"));
-            String password=java.util.Objects.toString(body.get("password"),"");
-            String otp=java.util.Objects.toString(body.get("otp"),"");
-            if(!passwords.matches(password,actor.getPasswordHash())||(actor.isMfaEnrolled()&&!totp.verifyCode(actor.getMfaSecretEnc(),otp))){
-                db.update("update users set failed_attempts=failed_attempts+1,locked_until=case when failed_attempts+1>=5 then current_timestamp+interval '30 minutes' else locked_until end where id=?",actor.getId());
-                return ResponseEntity.status(403).body(ApiResponse.fail("Administrator verification failed"));
-            }
-            db.update("update users set failed_attempts=0,locked_until=null where id=?",actor.getId());
+        if(actor.getLockedUntil()!=null&&actor.getLockedUntil().isAfter(java.time.LocalDateTime.now()))
+            return ResponseEntity.status(423).body(ApiResponse.fail("Account temporarily locked"));
+        String password=java.util.Objects.toString(body.get("password"),"");
+        if(!passwords.matches(password,actor.getPasswordHash())){
+            db.update("update users set failed_attempts=failed_attempts+1,locked_until=case when failed_attempts+1>=5 then current_timestamp+interval '30 minutes' else locked_until end where id=?",actor.getId());
+            return ResponseEntity.status(403).body(ApiResponse.fail("Administrator verification failed"));
         }
+        db.update("update users set failed_attempts=0,locked_until=null where id=?",actor.getId());
         byte[] bytes = new byte[24];
         random.nextBytes(bytes);
         String handover = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -167,47 +173,26 @@ public class FarmerRegistrationController {
         return rows.getFirst();
     }
 
-    @PostMapping("/auth/registration/enroll")
-    @Transactional
-    public ResponseEntity<?> enroll(@RequestBody Map<String,String> body) {
-        var row = lockedRequest(body);
-        String encrypted = (String) row.get("enrollment_enc");
-        if (encrypted == null) {
-            encrypted = totp.generateEncryptedSecret();
-            db.update("UPDATE farmer_registration SET enrollment_enc=? WHERE id=?", encrypted, row.get("id"));
-        }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(ApiResponse.ok(Map.of("setupKey", crypto.decryptSecret(encrypted))));
-    }
-
     @PostMapping("/auth/registration/activate")
     @Transactional
     public ResponseEntity<?> activate(@RequestBody Map<String,String> body) {
         var row = lockedRequest(body);
-        String encrypted = (String) row.get("enrollment_enc");
-        String password = body.get("password");
-        if (password == null || password.isBlank() || password.length() < 12 ||
-                password.getBytes(StandardCharsets.UTF_8).length > 72)
-            throw new IllegalArgumentException("Use a password of at least 12 characters and at most 72 bytes");
-        if (encrypted == null || !totp.verifyCode(encrypted, body.get("otp"))) {
-            db.update("UPDATE farmer_registration SET attempts=attempts+1 WHERE id=?", row.get("id"));
-            return ResponseEntity.badRequest().body(ApiResponse.fail("Invalid authenticator code"));
-        }
+        String email = ((String) row.get("email")).toLowerCase(java.util.Locale.ROOT);
         String number = (String) row.get("mobile");
+        lockAccountKeys(email, number);
         if (Boolean.TRUE.equals(db.queryForObject(
-                "SELECT EXISTS(SELECT FROM users WHERE mobile_number IN (?,?,?))", Boolean.class,
-                number, number.substring(3), number.substring(1))))
+                "SELECT EXISTS(SELECT FROM users WHERE lower(email)=? OR mobile_number IN (?,?,?))", Boolean.class,
+                email, number, number.substring(3), number.substring(1))))
             return ResponseEntity.status(409).body(ApiResponse.fail("Contact your administrator"));
         User farmer = new User();
         farmer.setUsernameCode("F-" + UUID.randomUUID());
         farmer.setMobileNumber(number);
         farmer.setRole("FARMER");
+        farmer.setEmail((String) row.get("email"));
         farmer.setFullName((String)row.get("full_name"));
         farmer.setPreferredLang(java.util.Objects.toString(row.get("preferred_lang"),"en"));
         farmer.setCreatedByAdminId((Long)row.get("verified_by"));
-        farmer.setPasswordHash(passwords.encode(password));
-        farmer.setMfaSecretEnc(encrypted);
-        farmer.setMfaEnrolled(true);
+        farmer.setPasswordHash((String) row.get("password_hash"));
         users.saveAndFlush(farmer);
         FarmerProfile profile = new FarmerProfile();
         profile.setUserId(farmer.getId());

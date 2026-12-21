@@ -39,9 +39,6 @@ smartkrishi:
   jwt:
     secret: ${JWT_SECRET:dev-only-change-this-256-bit-secret-key-for-smart-krishi-2026}
     expiry-minutes: ${JWT_EXPIRY_MIN:480}
-    step-up-expiry-minutes: 5
-  mfa:
-    encryption-key: ${MFA_ENCRYPTION_KEY:dev-only-32-byte-aes-gcm-key-012}
   backup:
     encryption-key: ${BACKUP_ENCRYPTION_KEY:dev-only-backup-key-change-prod}
     bucket-uri: ${BACKUP_BUCKET_URI:file:./backups}

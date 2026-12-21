@@ -4,10 +4,27 @@ spring:
   autoconfigure:
     exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/farmer}
+    url: ${DB_URL:${DATABASE_URL:jdbc:postgresql://localhost:5432/farmer}}
     username: ${DB_USER:farmer_app}
     password: ${DB_PASS}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:8}
+      minimum-idle: ${DB_POOL_MIN:1}
+      connection-timeout: 10000
+      validation-timeout: 5000
+      idle-timeout: 300000
+      max-lifetime: 900000
+      keepalive-time: 180000
+      data-source-properties:
+        sslmode: require
+        connectTimeout: 10
+        options: "-c statement_timeout=20000"
   jpa:
     hibernate:
       # The fresh Neon database starts empty; create/update entity tables on first boot.
       ddl-auto: update
+smartkrishi:
+  registration:
+    # Applications remain pending for in-person office identity verification.
+    enabled: ${SMARTKRISHI_REGISTRATION_ENABLED:true}
+    in-person: ${SMARTKRISHI_REGISTRATION_IN_PERSON:true}

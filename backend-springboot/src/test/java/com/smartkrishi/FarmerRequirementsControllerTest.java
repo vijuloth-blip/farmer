@@ -22,7 +22,9 @@ class FarmerRequirementsControllerTest {
         User user = mock(User.class);
         when(auth.getPrincipal()).thenReturn(user);
         when(user.getId()).thenReturn(45L);
-        when(db.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+        when(db.queryForList(anyString(), any(Object[].class))).thenAnswer(invocation ->
+                invocation.<String>getArgument(0).contains("farmer_profiles")
+                        ? List.of(Map.of("id", 81L)) : List.of());
 
         var response = new PortalDataController(db).farmerRequirements(auth);
 

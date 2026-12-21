@@ -8,15 +8,10 @@ data class ApiEnvelope<T>(
     val timestamp: String = ""
 )
 
-data class FarmerQuestion(val id: String, val left: Int, val right: Int)
-
 data class LoginRequest(
     val identifier: String,
     val password: String,
-    val otp: String = "",
-    val deviceLabel: String = "Android App",
-    val questionId: String? = null,
-    val mathAnswer: String? = null
+    val newPassword: String = ""
 )
 
 data class UserSummary(
@@ -35,9 +30,20 @@ data class UserSummary(
 
 data class LoginResponse(
     val token: String?,
-    val mfaRequired: Boolean = false,
     val user: UserSummary? = null,
-    val role: String? = null
+    val role: String? = null,
+    val forcePasswordChange: Boolean = false
+)
+
+data class MandiRateDto(
+    val id: Long,
+    val market: String = "",
+    val commodity: String = "",
+    val variety: String = "",
+    val arrivals_qtl: Double = 0.0,
+    val modal_price: Double = 0.0,
+    val msp_price: Double? = null,
+    val source_name: String = "UNVERIFIED"
 )
 
 data class SessionResponse(val role: String? = null)

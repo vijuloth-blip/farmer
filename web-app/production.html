@@ -9,12 +9,12 @@
   <title>Sign in · Smart Krishi</title>
   <link rel="preconnect" href="https://farmer-api-90h0.onrender.com" crossorigin />
   <link rel="stylesheet" href="css/styles.css" />
-  <link rel="stylesheet" href="css/production.css?v=farmer-20261221d" />
-  <script defer src="js/admin-security.js?v=menu-20261221"></script>
-  <script defer src="js/admin-pages.js?v=farmer-20261221b"></script>
-  <script defer src="js/employee-pages.js?v=farmer-20261221b"></script>
-  <script defer src="js/farmer-pages.js?v=farmer-20261221b"></script>
-  <script defer src="js/production.js?v=farmer-20261221d"></script>
+  <link rel="stylesheet" href="css/production.css?v=farmer-20261221f" />
+  <script defer src="js/admin-security.js?v=menu-20261221f"></script>
+  <script defer src="js/admin-pages.js?v=farmer-20261221f"></script>
+  <script defer src="js/employee-pages.js?v=farmer-20261221f"></script>
+  <script defer src="js/farmer-pages.js?v=farmer-20261221f"></script>
+  <script defer src="js/production.js?v=farmer-20261221f"></script>
 </head>
 <body class="secure-web">
   <main class="secure-main">
@@ -28,7 +28,7 @@
         <h2 id="sign-in-title" class="page-title">Sign in to Smart Krishi</h2>
         <p class="page-sub">Use your existing account. Sign-in details are sent only to the configured Smart Krishi server.</p>
         <form id="login-form" novalidate>
-          <fieldset id="login-fields" disabled>
+          <fieldset id="login-fields">
             <div class="field">
               <label class="label" for="portal">Portal</label>
               <select class="select" id="portal">
@@ -37,22 +37,13 @@
                 <option value="admin">Admin</option>
               </select>
             </div>
-            <div class="field" id="staff-role-field" hidden>
-              <label class="label" for="staff-role">Staff role</label>
-              <select class="select" id="staff-role"><option value="FIELD_OFFICER">Field Officer</option><option value="BLOCK_OFFICER">Block Officer</option><option value="AGRONOMIST">Agronomist</option><option value="MANDI_OPERATOR">Mandi Operator</option><option value="SOIL_LAB_TECH">Soil Lab Technician</option></select>
-            </div>
             <div class="field">
-              <label class="label" for="identifier">Mobile number, email, or account ID</label>
+              <label class="label" for="identifier">Email or account ID</label>
               <input class="input" id="identifier" maxlength="254" autocomplete="username" required />
             </div>
             <div class="field">
               <label class="label" for="password">Password</label>
               <input class="input" id="password" type="password" maxlength="256" autocomplete="current-password" required />
-            </div>
-            <div class="field" id="staff-otp-field" hidden>
-              <label class="label" for="staff-otp">6-digit authenticator code</label>
-              <input class="input" id="staff-otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" />
-              <div id="staff-enrollment" hidden><p>Add this private key to your authenticator app, then enter the current six-digit code. Keep it private.</p><code id="staff-key"></code></div>
             </div>
             <div class="field" id="staff-password-field" hidden>
               <label class="label" for="staff-new-password">Choose a new password (12+ characters)</label>
@@ -66,30 +57,23 @@
           <p id="registration-info">Checking registration availability…</p>
           <form id="apply" hidden autocomplete="off">
             <label>Full name<input class="input" name="fullName" required maxlength="100"></label>
+            <label>Email<input class="input" name="email" type="email" required maxlength="254" autocomplete="email"></label>
             <label>Mobile number (+91)<input class="input" name="mobile" required type="tel" maxlength="16"></label>
+            <label>Password<input class="input" name="password" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
+            <label>Confirm password<input class="input" name="confirmPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
             <label>State<input class="input" name="state" required maxlength="100"></label>
             <label>District<input class="input" name="district" required maxlength="100"></label>
             <label>Village<input class="input" name="village" required maxlength="100"></label>
             <label>Taluk / block<input class="input" name="taluk" maxlength="100"></label>
             <label>Total acreage<input class="input" name="acreage" type="number" min="0" step="0.01"></label>
             <label>Language<select class="select" name="language"><option value="en">English</option><option value="kn">ಕನ್ನಡ</option><option value="hi">हिन्दी</option></select></label>
-            <label><span id="request-question">Loading question…</span>
-              <input class="input" name="mathAnswer" inputmode="numeric" required maxlength="2"></label>
-            <button class="btn btn-outline" type="button" id="new-request-question">New question</button>
             <button class="btn btn-primary" type="submit">Request verification</button>
           </form>
           <details id="activation" hidden>
             <summary>I have an activation code</summary>
             <form id="enroll" autocomplete="off">
               <label>Private handover code<input class="input" type="password" name="activationCode" required maxlength="32"></label>
-              <button class="btn btn-outline">Set up authenticator</button>
-            </form>
-            <form id="activate" hidden autocomplete="off">
-              <p>Add this private setup key in your authenticator app as a time-based account. Never share it.</p>
-              <code id="setup-key"></code>
-              <label>Authenticator code<input name="otp" class="input" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label>
-              <label>Choose a password (12 characters or more)<input name="password" type="password" class="input" minlength="12" autocomplete="new-password" required></label>
-              <button class="btn btn-primary">Activate my account</button>
+              <button class="btn btn-outline">Activate my account</button>
             </form>
           </details>
           <p id="registration-status" role="status"></p>

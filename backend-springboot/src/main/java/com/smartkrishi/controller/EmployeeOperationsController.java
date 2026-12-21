@@ -58,7 +58,7 @@ public class EmployeeOperationsController {
     private Map<String,Object> profile(Staff s){
         return one("""
             select e.id,e.emp_code,e.full_name as name,e.assigned_district as district,e.assigned_block as block,
-                   u.role,u.email,u.preferred_lang,u.mfa_enrolled,
+                   u.role,u.email,u.preferred_lang,
                    coalesce(p.gps_cache,false) as gps_cache,coalesce(p.photo_compression,true) as photo_compression
             from employee_profiles e join users u on u.id=e.user_id left join employee_preferences p on p.user_id=u.id
             where e.id=?
@@ -112,7 +112,9 @@ public class EmployeeOperationsController {
         long f=integer(b,"farmer");farmer(s,f);Long p=plot(f,b);
         String type=field(b,"type",100),note=field(b,"notes",1000);
         if(u.getRole().equals("SOIL_LAB_TECH")&&!type.equals("SOIL_SAMPLE"))throw new AccessDeniedException("Soil sample pickup only");
-        BigDecimal lat=number(b,"lat","-90","90"),lng=number(b,"lng","-180","180");
+        String latText=b.getOrDefault("lat","").strip(),lngText=b.getOrDefault("lng","").strip();
+        if(latText.isBlank()!=lngText.isBlank())throw new IllegalArgumentException("Provide both GPS coordinates or leave both empty");
+        BigDecimal lat=latText.isBlank()?null:number(b,"lat","-90","90"),lng=lngText.isBlank()?null:number(b,"lng","-180","180");
         String photo=b.getOrDefault("photo","");
         if(!photo.isBlank()&&(!photo.matches("data:image/(jpeg|webp);base64,[A-Za-z0-9+/=]+")||photo.length()>478000||Base64.getDecoder().decode(photo.substring(photo.indexOf(',')+1)).length>350*1024))throw new IllegalArgumentException("Compressed JPEG/WebP photo must be under 350 KB");
         String code=code("INS-");

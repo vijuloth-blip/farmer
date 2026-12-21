@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: ${DB_URL:jdbc:h2:mem:smart_krishi;MODE=MySQL;NON_KEYWORDS=YEAR;DB_CLOSE_DELAY=-1}
+    url: ${DB_URL:jdbc:h2:mem:smart_krishi;MODE=PostgreSQL;NON_KEYWORDS=YEAR;DB_CLOSE_DELAY=-1}
     username: ${DB_USER:sa}
     password: ${DB_PASS:}
   jpa:

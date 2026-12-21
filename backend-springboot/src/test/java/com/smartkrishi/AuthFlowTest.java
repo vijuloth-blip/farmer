@@ -6,7 +6,6 @@ import com.smartkrishi.controller.AuthController;
 import com.smartkrishi.model.User;
 import com.smartkrishi.repository.UserRepository;
 import com.smartkrishi.service.AdminSecurityService;
-import com.smartkrishi.service.TotpService;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,9 +19,8 @@ class AuthFlowTest {
     private final PasswordEncoder passwords = mock(PasswordEncoder.class);
     private final JwtService jwt = mock(JwtService.class);
     private final AdminSecurityService security = mock(AdminSecurityService.class);
-    private final TotpService totp = mock(TotpService.class);
     private final AuthController auth =
-        new AuthController(users, passwords, jwt, security, mock(AuditLogService.class), totp);
+        new AuthController(users, passwords, jwt, security, mock(AuditLogService.class));
 
     private User account(String role) {
         User u = new User();
@@ -31,7 +29,7 @@ class AuthFlowTest {
         u.setPasswordHash("test-hash");
         when(users.findByEmailIgnoreCase("test@example.test")).thenReturn(Optional.of(u));
         when(passwords.matches("test-passphrase", "test-hash")).thenReturn(true);
-        when(jwt.issueAccessToken(any(User.class), anyBoolean())).thenReturn("test-token");
+        when(jwt.issueAccessToken(any(User.class))).thenReturn("test-token");
         return u;
     }
 
@@ -52,10 +50,12 @@ class AuthFlowTest {
         assertEquals("Temporary password expired; request Admin reset", expired.getBody().message());
         assertEquals("TEMP_PASSWORD_EXPIRED", expired.getBody().errors().getFirst());
         u.setTempPasswordExpiresAt(java.time.LocalDateTime.now().plusHours(1));
-        assertEquals("PASSWORD_CHANGE_REQUIRED", auth.login(body, request).getBody().errors().getFirst());
+        var passwordChange = auth.login(body, request);
+        assertEquals(200, passwordChange.getStatusCode().value());
+        assertEquals(true, passwordChange.getBody().data().get("forcePasswordChange"));
         u.setForcePasswordChange(false);
         u.setForcePasswordChange(false);
-        when(jwt.issueAccessToken(any(User.class), anyBoolean())).thenReturn("test-token");
+        when(jwt.issueAccessToken(any(User.class))).thenReturn("test-token");
         assertEquals(200, auth.login(body, request).getStatusCode().value());
         assertEquals(403, auth.login(body, new MockHttpServletRequest("POST", "/api/v1/employee/auth/login")).getStatusCode().value());
         u.setLockedUntil(java.time.LocalDateTime.now().plusMinutes(5));
@@ -82,11 +82,10 @@ class AuthFlowTest {
         var request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
         assertEquals(200, auth.login(Map.of("identifier", "test@example.test",
             "password", "test-passphrase"), request).getStatusCode().value());
-        verify(jwt).issueAccessToken(u, false);
-        verifyNoInteractions(totp);
+        verify(jwt).issueAccessToken(u);
     }
 
-    @Test void enrolledAccountRequiresAuthenticatorCode() {
+    @Test void enrolledAccountCanSignInWithPasswordWithoutAuthenticator() {
         User u = account("FARMER");
         u.setMfaEnrolled(true);
         u.setMfaSecretEnc("encrypted-fixture");
@@ -94,11 +93,9 @@ class AuthFlowTest {
         var request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
         var result = auth.login(Map.of("identifier", "test@example.test", "password", "test-passphrase"), request);
         assertEquals(200, result.getStatusCode().value());
-        assertEquals(true, result.getBody().data().get("mfaRequired"));
-        when(totp.verifyCode("encrypted-fixture", "123456")).thenReturn(true);
-        result = auth.login(Map.of("identifier", "test@example.test", "password", "test-passphrase", "otp", "123456"), request);
+        assertEquals("FARMER", result.getBody().data().get("role"));
         assertEquals("test-token", result.getBody().data().get("token"));
-        verify(jwt).issueAccessToken(u, true);
+        verify(jwt).issueAccessToken(u);
     }
 
     @Test void allThreePortalsAcceptPasswordWithoutInteractionCheck() {
