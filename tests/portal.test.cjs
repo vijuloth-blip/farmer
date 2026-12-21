@@ -82,3 +82,8 @@ test('sidebar drawer and farmer mobile navigation have responsive styles', () =>
   assert.match(styles, /#farmer-bottom-nav/);
   assert.match(source, /aria-current/);
 });
+
+test('static site root opens the portal login', () => {
+  const index = fs.readFileSync(require.resolve('../web-app/index.html'), 'utf8');
+  assert.match(index, /http-equiv="refresh" content="0;url=\/production\.html"/);
+});
