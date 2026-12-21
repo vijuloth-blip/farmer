@@ -18,11 +18,15 @@ spring:
       data-source-properties:
         sslmode: require
         connectTimeout: 10
-        options: "-c statement_timeout=20000"
+  jdbc:
+    template:
+      query-timeout: 20
   jpa:
     hibernate:
       # The fresh Neon database starts empty; create/update entity tables on first boot.
       ddl-auto: update
+    properties:
+      jakarta.persistence.query.timeout: 20000
 smartkrishi:
   registration:
     # Applications remain pending for in-person office identity verification.
