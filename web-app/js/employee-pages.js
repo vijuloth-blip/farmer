@@ -243,5 +243,10 @@
       root.append(grid(card("Your support tickets",table(["Ticket","Subject","Status"],rows,r=>[r.ticket_code,r.subject,status(r.status)],r=>button("Open",()=>void open(r))),form([["category","Category",[["PEST","Pest"],["SOIL","Soil"],["IRRIGATION","Irrigation"],["SCHEME","Scheme"],["OTHER","Other"]]],["subject","Subject"],["language","Language",[["en","English"],["kn","Kannada"],["hi","Hindi"]],"en"],["message","Describe your question","textarea"]],"Create support ticket",async b=>{await post("farmer/support-tickets",b);navigate("guidance");})),panel));
     }catch(e){if(active())root.append(card("Farmer support",empty(e.message)));}
   }
-  window.SmartKrishiEmployeePages=Object.freeze({mount,paths,allowed,farmerSupport,form});
+  async function reconnect(request,role){
+    if(!allowed("inspections",role))return;
+    const profile=await data(request,"employee/profile");
+    await syncDrafts(profile.profile.emp_code,request);
+  }
+  window.SmartKrishiEmployeePages=Object.freeze({mount,paths,allowed,farmerSupport,form,reconnect});
 })();
