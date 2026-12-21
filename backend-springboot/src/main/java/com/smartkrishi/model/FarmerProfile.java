@@ -28,6 +28,7 @@ public class FarmerProfile {
     public String getFullName() { return fullName; } public void setFullName(String v) { fullName = v; }
     public void setState(String v) { state = v; }
     public String getDistrict() { return district; } public void setDistrict(String v) { district = v; }
+    public String getTaluk() { return taluk; } public void setTaluk(String v) { taluk = v; }
     public String getVillage() { return village; } public void setVillage(String v) { village = v; }
     public BigDecimal getTotalAcreage() { return totalAcreage; } public void setTotalAcreage(BigDecimal v) { totalAcreage = v; }
     public String getSoilType() { return soilType; } public void setSoilType(String v) { soilType = v; }
