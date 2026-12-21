@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const {node,list,amount,sum,money,date,button,card,empty,table,status,stats,select,searchField,toolbar,chart,csvDownload}=window.SmartKrishiAdminPages.ui;
-  const paths={overview:"farmer/dashboard",crops:"farmer/crops",history:"farmer/past-audit",requirements:"farmer/present",future:"farmer/planner",ledger:"farmer/ledger",market:"farmer/market",guidance:"farmer/schemes",profile:"farmer/settings"};
+  const paths={overview:"farmer/dashboard",crops:"farmer/crops",history:"farmer/past-audit",requirements:"farmer/present",future:"farmer/planner",ledger:"farmer/ledger?year=0&filter=ALL&page=0&size=10",market:"farmer/market",guidance:"farmer/schemes",profile:"farmer/settings"};
   const titles={overview:"Farm Overview",crops:"My Crops & Plots",history:"Past Problems & Historical Audit",requirements:"Present Season Requirements",future:"Future Planner",ledger:"Multi-Year Financial Ledger",market:"APMC & e-NAM Market Trends",guidance:"Schemes, Crop Guidance & Expert Help",profile:"Farmer Profile, KYC & Settings"};
   const steps=["PLANNED","SOWN","GROWING","HARVESTED","SOLD","ARCHIVED"];
   const sections={overview:["Financial performance","Active crop progress","Mandi rates","Today's tasks"],crops:["Farm plots","Crop lifecycle","Equipment & labor"],history:["Locked historical records","Request a record update"],requirements:["Active input & support requests","Add requirement"],future:["Future goals","Cold storage availability","Crop rotation"],ledger:["Monthly cash flow","Expense breakdown","Itemized transactions"],market:["Verified mandi rates","Price trend","Price alerts"],guidance:["Scheme tracker","Crop guidance","Expert help"],profile:["Identity & KYC","Account security","Preferences","Backup"]};
@@ -159,10 +159,10 @@
         const tableCard=card("Locked historical problem records");
         function review(r){
           panel.replaceChildren(node("h2","Request record update"),node("strong",r.season+" "+r.year+" · "+r.crop_name),details([["Financial impact",money(r.financial_impact_inr)],["Locked recovered amount",money(r.recovered_inr)],["Status",r.status]]),
-            editor([["record","Selected record",[[String(r.id),r.title]],String(r.id)],["recovered","Requested recovered total (₹)","number",String(r.recovered_inr)],["reason","Reason for update"],["notes","Verification comments","textarea"],["proof","Supporting PDF / photo","file"]],"Submit for officer and admin review",write("farmer/record-update-requests")));
+            editor([["record","Selected record",[[String(r.id),r.title]],String(r.id)],["recovered","Requested recovered total (₹)","number",String(r.recovered_inr)],["recoveryDate","Actual recovery / correction date","date"],["reason","Reason for update"],["notes","Verification comments","textarea"],["proof","Supporting PDF / photo","file"]],"Submit for officer and admin review",write("farmer/record-update-requests")));
         }
         function historic(){
-          panel.replaceChildren(node("h2","Add historical problem"),editor([["title","Problem title"],["year","Historical year","number"],["season","Season",seasons],["crop","Crop"],["category","Problem category"],["cause","Cause / description","textarea"],["impact","Financial loss (₹)","number"],["recovered","Recovery received (₹)","number","0"]],"Save locked historical record",write("farmer/past-problems")));
+          panel.replaceChildren(node("h2","Add historical problem"),editor([["title","Problem title"],["year","Historical year","number"],["season","Season",seasons],["crop","Crop"],["category","Problem category"],["cause","Cause / description","textarea"],["impact","Financial loss (₹)","number"],["recovered","Recovery received (₹; linked ledger credit)","number","0"],["recoveryDate","Actual recovery date (required if amount is above zero)","date","",false]],"Save locked historical record",write("farmer/past-problems")));
         }
         function draw(){const visible=rows.filter(r=>(!year||String(r.year)===year)&&(!crop||r.crop_name===crop)&&(!state||r.status===state));tableCard.replaceChildren(node("h2","Locked historical problem records"),pager(visible,["Season / crop","Problem","Impact","Recovered","Status"],r=>[r.season+" "+r.year+" · "+r.crop_name,r.title,money(r.financial_impact_inr),money(r.recovered_inr),status(r.status)],r=>button("Request update",()=>review(r))));}
         const choices=(arr,label)=>[["",label],...[...new Set(arr.filter(Boolean))].sort().map(v=>[String(v),String(v)])];draw();
@@ -200,7 +200,7 @@
         const url=(p,n)=>"farmer/ledger?"+new URLSearchParams({year,filter,page:p,size:n});
         async function load(){
           const serial=++gen;
-          try{const result=await get(url(pageNumber,pageSize));if(active()&&serial===gen){d=result;draw();}}catch(e){if(active()&&serial===gen)feedback.textContent=e.message;}
+          try{const result=await get(url(pageNumber,pageSize));if(active()&&serial===gen){d=result;draw();}}catch(e){if(active()&&serial===gen){if(d)feedback.textContent=e.message;else root.replaceChildren(card("Multi-Year Financial Ledger",empty(e.message||"Ledger unavailable"),button("Retry",()=>void load())));}}
         }
         function draw(){
           const t=d.totals,area=sum(list(d.plots),"acreage"),rows=list(d.transactions),total=amount(d.totalRows),last=Math.max(1,Math.ceil(total/pageSize));

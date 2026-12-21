@@ -361,6 +361,8 @@
           }
         } else if(type==="number") {
           input.type="number"; input.min="0.01"; input.step="0.01";
+        } else if(type==="date") {
+          input.type="date";
         }
         input.required=true; input.name=key; input.maxLength=250;
         field.append(input); form.append(field);
@@ -403,12 +405,13 @@
               node("p",row.reason),status(row.status));
             detail.append(button("Download supporting proof",async()=>{try{const p=await get("admin/past-audits/"+row.id+"/proof");window.SmartKrishiFarmerPages.downloadAttachment(p.attachment,row.audit_code);}catch(e){notice.textContent=e.message;}}));
             if(["APPROVED","REJECTED"].includes(row.status))return;
-            const form=editor([["note","Verification note","textarea"]],"Approve & update record",
-              (values,choice)=>post("admin/past-audits/"+row.id+"/"+(choice||"unlock"),values));
-            const reject=node("button","Reject with reason","btn btn-outline");
-            reject.type="submit"; reject.value="reject"; form.append(reject);
-            form.lastElementChild.previousElementSibling.disabled=row.target_table.toLowerCase()!=="past_problems"||row.field_name.toLowerCase()!=="recovered_inr";
-            detail.append(form);
+            if(row.status==="PRE_VERIFIED" && row.target_table.toLowerCase()==="past_problems" && row.field_name.toLowerCase()==="recovered_inr"){
+              const fields=[["note","Verification note","textarea"]];
+              if(!row.recovery_date)fields.push(["recoveryDate","Actual recovery date","date"]);
+              else detail.append(node("p","Recovery date: "+row.recovery_date));
+              detail.append(editor(fields,"Approve & update locked record",values=>post("admin/past-audits/"+row.id+"/unlock",values)));
+            }else detail.append(empty("Employee pre-verification is required before final approval."));
+            detail.append(editor([["note","Rejection reason","textarea"]],"Reject with reason",values=>post("admin/past-audits/"+row.id+"/reject",values)));
           }
           present(toolbar(select("Year",choices(rows.map(r=>r.created_at.slice(0,4))),year,v=>{year=v;draw();}),
             select("Status",choices(rows.map(r=>r.status)),filter,v=>{filter=v;draw();}),button("Print / save audit pack",()=>window.print(),true)),
