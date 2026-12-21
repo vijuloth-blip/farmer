@@ -13,7 +13,7 @@ public class RecordUpdateRequest {
     private String requestedValue;
     private String reason;
     private String comments;
-    private String proofUrl;
+    @Column(columnDefinition="TEXT") private String proofUrl;
     private Long preVerifiedBy;
     public Long getPreVerifiedBy() { return preVerifiedBy; }
     public void setPreVerifiedBy(Long preVerifiedBy) { this.preVerifiedBy = preVerifiedBy; }

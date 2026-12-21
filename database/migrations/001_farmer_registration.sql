@@ -5,6 +5,7 @@ CREATE TABLE farmer_registration (
  full_name varchar(100) NOT NULL,
  mobile varchar(13) NOT NULL UNIQUE CHECK (mobile ~ '^[+]91[6-9][0-9]{9}$'),
  district varchar(100) NOT NULL, state_name varchar(100) NOT NULL,
+ village varchar(100), taluk varchar(100), acreage numeric(8,2), preferred_lang varchar(8) DEFAULT 'en',
  submitted_at timestamptz NOT NULL DEFAULT now(),
  status varchar(12) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','VERIFIED','ACTIVE')),
  verified_by bigint REFERENCES users(id), verified_at timestamptz,

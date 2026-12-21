@@ -81,19 +81,37 @@ public class FarmerRegistrationController {
         if (number.matches("[6-9]\\d{9}")) number = "+91" + number;
         if (!number.matches("\\+91[6-9]\\d{9}")) throw new IllegalArgumentException("Enter an Indian mobile number");
         db.update("""
-            INSERT INTO farmer_registration (id, full_name, mobile, district, state_name)
-            SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS
+            INSERT INTO farmer_registration (id, full_name, mobile, district, state_name, village, taluk, acreage, preferred_lang)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
               (SELECT 1 FROM users WHERE mobile_number IN (?, ?, ?))
             ON CONFLICT (mobile) DO NOTHING
             """, UUID.randomUUID(), field(body,"fullName"), number, field(body,"district"), field(body,"state"),
-                number, number.substring(3), number.substring(1));
+                optional(body,"village"), optional(body,"taluk"), acreage(body), language(body), number, number.substring(3), number.substring(1));
         return ResponseEntity.accepted().body(ApiResponse.ok("Request received. New applications await verification.", null));
+    }
+
+    private static String optional(Map<String,String> body,String key) {
+        String value=body.get(key);
+        return value==null||value.isBlank()?null:field(body,key);
+    }
+
+    private static java.math.BigDecimal acreage(Map<String,String> body) {
+        if(body.getOrDefault("acreage","").isBlank())return null;
+        var value=new java.math.BigDecimal(body.get("acreage"));
+        if(value.signum()<0||value.compareTo(new java.math.BigDecimal("999999"))>0)throw new IllegalArgumentException("Invalid acreage");
+        return value;
+    }
+
+    private static String language(Map<String,String> body) {
+        String value=body.getOrDefault("language","en");
+        if(!java.util.Set.of("en","kn","hi").contains(value))throw new IllegalArgumentException("Invalid language");
+        return value;
     }
 
     private User reviewer(Authentication auth) {
         checkEnabled();
-        if (auth == null || !(auth.getPrincipal() instanceof User actor) || !RoleHierarchy.isSuperAdmin(actor.getRole()))
-            throw new SecurityException("Super Admin required");
+        if (auth == null || !(auth.getPrincipal() instanceof User actor) || !java.util.Set.of("ADMIN","SUPER_ADMIN").contains(actor.getRole()))
+            throw new SecurityException("Administrator required");
         return actor;
     }
 
@@ -101,7 +119,7 @@ public class FarmerRegistrationController {
     public ResponseEntity<?> pending(Authentication auth) {
         reviewer(auth);
         var requests = db.queryForList("""
-            SELECT id, full_name, mobile, district, state_name, status, submitted_at,
+            SELECT id, full_name, mobile, district, state_name, village, taluk, acreage, status, submitted_at,
                    (status = 'PENDING' OR expires_at <= now() OR attempts >= 5) AS reviewable
             FROM farmer_registration WHERE status <> 'ACTIVE' ORDER BY submitted_at
             """);
@@ -110,13 +128,22 @@ public class FarmerRegistrationController {
 
     @PostMapping("/admin/registrations/{id}/verify")
     @Transactional
-    public ResponseEntity<?> verify(@PathVariable UUID id, Authentication auth, @RequestBody Map<String,Boolean> body) {
+    public ResponseEntity<?> verify(@PathVariable UUID id, Authentication auth, @RequestBody Map<String,Object> body) {
         User actor = reviewer(auth);
         if (!inPerson || !Boolean.TRUE.equals(body.get("verifiedInPerson")))
             throw new SecurityException("In-person identity and phone verification required");
-        if (!(auth.getCredentials() instanceof Claims claims)
-                || !(claims.get("stepUpExp") instanceof Number exp) || exp.longValue() <= Instant.now().getEpochSecond())
-            throw new SecurityException("Sign in again with an authenticator to approve");
+        boolean stepUp=auth.getCredentials() instanceof Claims claims && claims.get("stepUpExp") instanceof Number exp && exp.longValue()>Instant.now().getEpochSecond();
+        if(!stepUp){
+            if(actor.getLockedUntil()!=null&&actor.getLockedUntil().isAfter(java.time.LocalDateTime.now()))
+                return ResponseEntity.status(423).body(ApiResponse.fail("Account temporarily locked"));
+            String password=java.util.Objects.toString(body.get("password"),"");
+            String otp=java.util.Objects.toString(body.get("otp"),"");
+            if(!passwords.matches(password,actor.getPasswordHash())||(actor.isMfaEnrolled()&&!totp.verifyCode(actor.getMfaSecretEnc(),otp))){
+                db.update("update users set failed_attempts=failed_attempts+1,locked_until=case when failed_attempts+1>=5 then current_timestamp+interval '30 minutes' else locked_until end where id=?",actor.getId());
+                return ResponseEntity.status(403).body(ApiResponse.fail("Administrator verification failed"));
+            }
+            db.update("update users set failed_attempts=0,locked_until=null where id=?",actor.getId());
+        }
         byte[] bytes = new byte[24];
         random.nextBytes(bytes);
         String handover = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -175,6 +202,8 @@ public class FarmerRegistrationController {
         farmer.setUsernameCode("F-" + UUID.randomUUID());
         farmer.setMobileNumber(number);
         farmer.setRole("FARMER");
+        farmer.setFullName((String)row.get("full_name"));
+        farmer.setPreferredLang(java.util.Objects.toString(row.get("preferred_lang"),"en"));
         farmer.setCreatedByAdminId((Long)row.get("verified_by"));
         farmer.setPasswordHash(passwords.encode(password));
         farmer.setMfaSecretEnc(encrypted);
@@ -186,6 +215,9 @@ public class FarmerRegistrationController {
         profile.setFullName((String)row.get("full_name"));
         profile.setDistrict((String)row.get("district"));
         profile.setState((String)row.get("state_name"));
+        profile.setVillage((String)row.get("village"));
+        profile.setTaluk((String)row.get("taluk"));
+        if(row.get("acreage") instanceof java.math.BigDecimal area)profile.setTotalAcreage(area);
         profiles.saveAndFlush(profile);
         db.update("""
             UPDATE farmer_registration SET status='ACTIVE', activated_user=?, activated_at=now(),

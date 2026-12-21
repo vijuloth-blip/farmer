@@ -106,16 +106,16 @@ class PortalSummaryController {
         if (!Objects.equals(target.getFarmerId(),rur.getFarmerId()) || !target.isLocked())
             throw new IllegalArgumentException("Record mismatch");
         BigDecimal value = new BigDecimal(rur.getRequestedValue());
-        if (value.signum()<0 || target.getRecoveredInr().compareTo(new BigDecimal(rur.getOldValue()))!=0)
+        if (value.signum()<0 || value.compareTo(target.getFinancialImpactInr())>0 || target.getRecoveredInr().compareTo(new BigDecimal(rur.getOldValue()))!=0)
             throw new IllegalArgumentException("Verify the ledger values");
         String oldVal = rur.getOldValue();
         rur.setStatus("APPROVED");
         rur.setReviewedBy(u.getId());
         rur.setReviewComment(note);
-        auditReqRepo.save(rur);
+        auditReqRepo.saveAndFlush(rur);
 
         target.setRecoveredInr(value);
-        target.setStatus("RESOLVED");
+        target.setStatus(value.compareTo(target.getFinancialImpactInr())>=0?"RESOLVED":"PENDING_SETTLEMENT");
         pastRepo.save(target);
         auditLogService.append(u.getId(), u.getRole(), u.getUsernameCode(), null,
                 "UNLOCK_RECORD", rur.getTargetTable().toUpperCase(), rur.getAuditCode(),

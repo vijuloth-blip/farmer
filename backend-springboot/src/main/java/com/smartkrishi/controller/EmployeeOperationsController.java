@@ -157,6 +157,13 @@ public class EmployeeOperationsController {
         db.update("insert into request_verifications(target_type,target_id,employee_id,decision,notes) values(?,?,?,?,?)",type,id,s.id,decision,note);
         log(s,http,"PRE_VERIFY_REQUEST",type,Long.toString(id),decision+" "+note);return ApiResponse.ok(Map.of("decision",decision));
     }
+    @GetMapping("/employee/requests/{type}/{id}/proof")
+    public ApiResponse<?> requestProof(@AuthenticationPrincipal User u,@PathVariable String type,@PathVariable long id){
+        Staff s=staff(u,"FIELD_OFFICER","BLOCK_OFFICER","AGRONOMIST");
+        if("present".equals(type))return ApiResponse.ok(one("select coalesce(r.attachment_url,'') as attachment from present_requirements r join farmer_profiles f on f.id=r.farmer_id where r.id=? and (r.assigned_officer_id is null or r.assigned_officer_id=?) and "+SCOPE,id,u.getId(),s.id));
+        if("past".equals(type)&&!u.getRole().equals("AGRONOMIST"))return ApiResponse.ok(one("select coalesce(r.proof_url,'') as attachment from record_update_requests r join farmer_profiles f on f.id=r.farmer_id where r.id=? and "+SCOPE,id,s.id));
+        throw new AccessDeniedException("Unavailable proof");
+    }
     private List<Map<String,Object>> ticketsFor(Staff s){
         if(s.user.getRole().equals("MANDI_OPERATOR"))return List.of();
         String soil=s.user.getRole().equals("SOIL_LAB_TECH")?" and t.category='SOIL'":"";
@@ -239,6 +246,7 @@ public class EmployeeOperationsController {
         rows("select pg_advisory_xact_lock(hashtext(?))",s.district+"|"+d.get("yard_name")+"|"+d.get("commodity")+"|"+d.get("variety")+"|"+d.get("market_date"));
         if(!rows("select id from mandi_prices where district=? and mandi_name=? and commodity=? and variety=? and price_date=?",s.district,d.get("yard_name"),d.get("commodity"),d.get("variety"),d.get("market_date")).isEmpty())throw new IllegalArgumentException("Rate already published");
         db.update("insert into mandi_prices(district,mandi_name,commodity,variety,price_date,arrivals_qtl,min_price,max_price,modal_price,msp_price,trend_delta_pct,data_source) values(?,?,?,?,?,?,?,?,?,?,?,'OFFICER_ENTRY')",s.district,d.get("yard_name"),d.get("commodity"),d.get("variety"),d.get("market_date"),d.get("arrivals_qtl"),d.get("min_price"),d.get("max_price"),d.get("modal_price"),d.get("msp_price"),d.get("dod_pct"));
+        db.update("update price_alerts set last_triggered_at=current_timestamp where is_active=true and lower(mandi_name)=lower(?) and lower(commodity)=lower(?) and ((direction='ABOVE' and ? >= target_price_inr) or (direction='BELOW' and ? <= target_price_inr))",d.get("yard_name"),d.get("commodity"),d.get("modal_price"),d.get("modal_price"));
         db.update("update mandi_rate_drafts set status='VERIFIED',published_by=? where id=?",u.getId(),id);log(s,http,"PUBLISH_RATES","MANDI",Long.toString(id),"Officer verified");return ApiResponse.ok(Map.of("status","VERIFIED"));
     }
     @GetMapping("/employee/soil-labs")

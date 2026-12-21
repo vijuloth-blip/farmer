@@ -100,8 +100,9 @@ public class AuthController {
         }
 
         boolean employee = path.contains("/employee/");
-        if (employee) {
-            if (body.get("staffRole") != null && !user.getRole().equals(body.get("staffRole")))
+        boolean secureLogin=employee||(farmer&&(user.isMfaEnrolled()||user.isForcePasswordChange()));
+        if (secureLogin) {
+            if (employee && body.get("staffRole") != null && !user.getRole().equals(body.get("staffRole")))
                 return ResponseEntity.status(403).body(ApiResponse.fail("Employee role mismatch", List.of("PORTAL_MISMATCH")));
             String otp = body.getOrDefault("otp", "");
             if (!user.isMfaEnrolled() && otp.isBlank()) {
@@ -140,7 +141,7 @@ public class AuthController {
         user.setLockedUntil(null);
         userRepo.save(user);
 
-        String token = jwt.issueAccessToken(user, employee);
+        String token = jwt.issueAccessToken(user, secureLogin);
         return ResponseEntity.ok(ApiResponse.ok("Login successful", Map.of(
                 "token", token,
                 "role", user.getRole(),
@@ -150,6 +151,23 @@ public class AuthController {
                 "forcePasswordChange", user.isForcePasswordChange(),
                 "mfaRequired", false
         )));
+    }
+
+    @PostMapping("/farmer/change-password")
+    public ResponseEntity<ApiResponse<?>> changeFarmerPassword(@AuthenticationPrincipal User user,
+            @RequestBody Map<String,String> body,HttpServletRequest req) {
+        if(user==null||!RoleHierarchy.isFarmer(user.getRole()))return ResponseEntity.status(403).body(ApiResponse.fail("Farmer required"));
+        String next=body.getOrDefault("newPassword","");
+        if(next.length()<12||next.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72||encoder.matches(next,user.getPasswordHash()))
+            return ResponseEntity.badRequest().body(ApiResponse.fail("Use a new password of at least 12 characters and at most 72 bytes"));
+        if(user.getLockedUntil()!=null&&user.getLockedUntil().isAfter(LocalDateTime.now()))return ResponseEntity.status(423).body(ApiResponse.fail("Account temporarily locked"));
+        if(!encoder.matches(body.getOrDefault("password",""),user.getPasswordHash())||(user.isMfaEnrolled()&&!totp.verifyCode(user.getMfaSecretEnc(),body.get("otp")))){
+            recordFailure(user,req);return ResponseEntity.status(403).body(ApiResponse.fail("Password or authenticator code incorrect"));
+        }
+        user.setPasswordHash(encoder.encode(next));user.setPasswordChangedAt(LocalDateTime.now());user.setTokenVersion(user.getTokenVersion()+1);
+        user.setFailedAttempts(0);user.setLockedUntil(null);userRepo.save(user);
+        audit.append(user.getId(),user.getRole(),user.getUsernameCode(),null,"CHANGE_PASSWORD","USER",user.getId().toString(),null,null,"Farmer changed password",req.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.ok(Map.of("saved",true)));
     }
 
     @GetMapping("/session")

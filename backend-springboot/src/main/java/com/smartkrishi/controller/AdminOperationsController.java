@@ -161,7 +161,7 @@ public class AdminOperationsController {
                 from future_goals group by target_season,target_year,recommended_crop order by target_year desc,target_season,recommended_crop
                 """);
         List<Map<String, Object>> storage = rows("""
-                select id,block,hub_name as facility_name, total_capacity_qtl, booked_qtl from cold_storage_hubs order by hub_name
+                select h.id,h.block,h.hub_name as facility_name,h.total_capacity_qtl,coalesce((select sum(b.quantity_qtl) from cold_storage_bookings b where b.hub_id=h.id and b.status='BOOKED' and b.end_date>=current_date),0) as booked_qtl from cold_storage_hubs h order by h.hub_name
                 """);
         List<Map<String, Object>> advisories = rows("""
                 select id, category as title, category, target_crop as crop, target_block as district,
