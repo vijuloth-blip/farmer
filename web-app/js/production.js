@@ -426,11 +426,6 @@
     const path = endpoints[el("portal").value];
     const identifier = el("identifier").value.trim();
     const password = el("password").value;
-    const mathAnswer = el("math-answer").value.trim();
-    if (!question || !/^\d{1,2}$/.test(mathAnswer)) {
-      el("login-status").textContent = "Answer the security question before signing in.";
-      return;
-    }
     if (!path || !identifier || !password) {
       el("login-status").textContent = "Enter your email, username, or phone number and password.";
       return;
@@ -439,7 +434,7 @@
     el("login-fields").disabled = true;
     el("login-status").textContent = "Signing in…";
     try {
-      const payload = { identifier, password, questionId: question.id, mathAnswer };
+      const payload = { identifier, password };
       if(el("portal").value!=="admin"){
         if(el("portal").value==="employee")payload.staffRole=el("staff-role").value;
         payload.otp=el("staff-otp").value.trim();
@@ -451,7 +446,7 @@
         el("staff-otp-field").hidden=false;
         if(result.setupKey){el("staff-key").textContent=result.setupKey;el("staff-enrollment").hidden=false;}
         el("staff-password-field").hidden=!result.forcePasswordChange;
-        el("login-status").textContent=result.setupKey?"Set up your authenticator, then re-enter the password and answer the new security question.":"Enter your authenticator code and any required new password, then sign in.";
+        el("login-status").textContent=result.setupKey?"Set up your authenticator, then re-enter the password.":"Enter your authenticator code and any required new password, then sign in.";
         return;
       }
       if (!login.ok || typeof result?.token !== "string" || !result.token ||
