@@ -27,11 +27,12 @@ class PortalSummaryController {
     private final MandiPriceRepository mandiRepo;
     private final AuditLogRepository auditLogRepo;
     private final AuditLogService auditLogService;
+    private final org.springframework.jdbc.core.JdbcTemplate db;
 
     PortalSummaryController(FarmerProfileRepository farmerRepo, PresentRequirementRepository reqRepo,
                             PastProblemRepository pastRepo, RecordUpdateRequestRepository auditReqRepo,
                             MandiPriceRepository mandiRepo, AuditLogRepository auditLogRepo,
-                            AuditLogService auditLogService) {
+                            AuditLogService auditLogService,org.springframework.jdbc.core.JdbcTemplate db) {
         this.farmerRepo = farmerRepo;
         this.reqRepo = reqRepo;
         this.pastRepo = pastRepo;
@@ -39,6 +40,7 @@ class PortalSummaryController {
         this.mandiRepo = mandiRepo;
         this.auditLogRepo = auditLogRepo;
         this.auditLogService = auditLogService;
+        this.db=db;
     }
 
     private User requireAuditAdministrator(Authentication auth) {
@@ -84,6 +86,7 @@ class PortalSummaryController {
                 Map.entry("reason", Objects.toString(r.getReason(), "")),
                 Map.entry("status", Objects.toString(r.getStatus(), "")),
                 Map.entry("created_at", Objects.toString(r.getCreatedAt(), "")),
+                Map.entry("recovery_date",Objects.toString(r.getRecoveryDate(),"")),
                 Map.entry("version", r.getVersion()))).toList());
     }
 
@@ -94,21 +97,28 @@ class PortalSummaryController {
                                                                   Authentication auth, HttpServletRequest req) {
         User u = requireAuditAdministrator(auth);
         String note = body.getOrDefault("note", "").trim();
-        if (note.isEmpty()) {
+        if (note.isEmpty() || note.length()>250) {
             throw new IllegalArgumentException("Mandatory Admin verification note is required");
         }
         RecordUpdateRequest rur = auditReqRepo.findById(id).orElseThrow(() -> new IllegalArgumentException("Audit request not found"));
-        if (Set.of("APPROVED","REJECTED").contains(rur.getStatus()))
-            throw new IllegalArgumentException("Already decided");
+        if (!"PRE_VERIFIED".equals(rur.getStatus()) || rur.getPreVerifiedBy()==null)
+            throw new IllegalArgumentException("Employee pre-verification is required before approval");
         if (!"past_problems".equalsIgnoreCase(rur.getTargetTable()) || !"recovered_inr".equalsIgnoreCase(rur.getFieldName()))
             throw new IllegalArgumentException("Unsupported field");
-        PastProblem target = pastRepo.findById(rur.getTargetRecordId()).orElseThrow();
+        PastProblem target = pastRepo.findForUpdate(rur.getTargetRecordId()).orElseThrow();
         if (!Objects.equals(target.getFarmerId(),rur.getFarmerId()) || !target.isLocked())
             throw new IllegalArgumentException("Record mismatch");
         BigDecimal value = new BigDecimal(rur.getRequestedValue());
         if (value.signum()<0 || value.compareTo(target.getFinancialImpactInr())>0 || target.getRecoveredInr().compareTo(new BigDecimal(rur.getOldValue()))!=0)
             throw new IllegalArgumentException("Verify the ledger values");
         String oldVal = rur.getOldValue();
+        java.time.LocalDate received=rur.getRecoveryDate();
+        if(received==null) {
+            try {received=java.time.LocalDate.parse(body.get("recoveryDate"));}
+            catch(Exception e){throw new IllegalArgumentException("Actual recovery date required");}
+        }
+        if(received.isAfter(java.time.LocalDate.now()))throw new IllegalArgumentException("Recovery date cannot be in the future");
+        BigDecimal adjustment=value.subtract(new BigDecimal(oldVal));
         rur.setStatus("APPROVED");
         rur.setReviewedBy(u.getId());
         rur.setReviewComment(note);
@@ -116,7 +126,9 @@ class PortalSummaryController {
 
         target.setRecoveredInr(value);
         target.setStatus(value.compareTo(target.getFinancialImpactInr())>=0?"RESOLVED":"PENDING_SETTLEMENT");
-        pastRepo.save(target);
+        pastRepo.saveAndFlush(target);
+        if(adjustment.signum()!=0)db.update("insert into transactions(farmer_id,tx_type,category,description,amount_inr,tx_date,settlement_status,is_locked,source_audit_request_id) values(?,'INCOME','PAST_RECOVERY_ADJUSTMENT',?,?,?,'SETTLED',true,?)",
+            rur.getFarmerId(),"Approved recovery adjustment "+rur.getAuditCode(),adjustment,received,id);
         auditLogService.append(u.getId(), u.getRole(), u.getUsernameCode(), null,
                 "UNLOCK_RECORD", rur.getTargetTable().toUpperCase(), rur.getAuditCode(),
                 oldVal, rur.getRequestedValue(), note, req.getRemoteAddr());

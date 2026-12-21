@@ -214,6 +214,11 @@ public class FarmerOperationsController {
         String title=field(b,"title",200),season=choice(b,"season","KHARIF","RABI","ZAID"),crop=field(b,"crop",100);
         if(recovered.compareTo(impact)>0)throw new IllegalArgumentException("Recovery exceeds recorded loss");
         Object id=one("insert into past_problems(farmer_id,crop_name,season,year,problem_type,title,root_cause,financial_impact_inr,recovered_inr,status,locked,historical_entry) values(?,?,?,?,?,?,?,?,?,?,true,true) returning id",f.id,crop,season,year,field(b,"category",80),title,field(b,"cause",500),impact,recovered,recovered.compareTo(impact)>=0?"RESOLVED":"PENDING_SETTLEMENT").get("id");
+        if(recovered.signum()>0){
+            LocalDate received=day(b,"recoveryDate");
+            if(received.isAfter(LocalDate.now()))throw new IllegalArgumentException("Recovery date cannot be in the future");
+            db.update("insert into transactions(farmer_id,tx_type,category,description,amount_inr,tx_date,settlement_status,is_locked,source_problem_id) values(?,'INCOME','PAST_RECOVERY',?,?,?,'SETTLED',true,?)",f.id,"Historical recovery: "+title,recovered,received,id);
+        }
         log(f,http,"ADD_HISTORICAL_RECORD","PAST_PROBLEM",id.toString(),"Farmer declared past-season loss");return saved();
     }
     @PostMapping("/farmer/record-update-requests")
@@ -226,8 +231,9 @@ public class FarmerOperationsController {
         if(next.compareTo(old)==0||next.compareTo(new BigDecimal(p.get("financial_impact_inr").toString()))>0)throw new IllegalArgumentException("Enter a changed recovery amount within recorded loss");
         if(!rows("select id from record_update_requests where farmer_id=? and target_table='past_problems' and target_record_id=? and status not in ('APPROVED','REJECTED')",f.id,record).isEmpty())throw new IllegalArgumentException("An audit request is already awaiting decision");
         String proof=attachment(b,"proof");if(proof==null)throw new IllegalArgumentException("Upload supporting proof");
+        LocalDate recoveryDate=day(b,"recoveryDate");if(recoveryDate.isAfter(LocalDate.now()))throw new IllegalArgumentException("Recovery date cannot be in the future");
         String code=code("AUD-");
-        db.update("insert into record_update_requests(audit_code,farmer_id,target_table,target_record_id,field_name,old_value,requested_value,reason,comments,proof_url,status,version,created_at) values(?,?,'past_problems',?,'recovered_inr',?,?,?,?,?,'PENDING_REVIEW',1,current_timestamp)",code,f.id,record,old.toPlainString(),next.toPlainString(),field(b,"reason",200),field(b,"notes",500),proof);
+        db.update("insert into record_update_requests(audit_code,farmer_id,target_table,target_record_id,field_name,old_value,requested_value,reason,comments,proof_url,recovery_date,status,version,created_at) values(?,?,'past_problems',?,'recovered_inr',?,?,?,?,?,?,'PENDING_REVIEW',1,current_timestamp)",code,f.id,record,old.toPlainString(),next.toPlainString(),field(b,"reason",200),field(b,"notes",500),proof,recoveryDate);
         log(f,http,"REQUEST_RECORD_UPDATE","PAST_PROBLEM",code,"Proof submitted for verification");return saved();
     }
     @GetMapping("/farmer/record-update-requests/{id}/proof")

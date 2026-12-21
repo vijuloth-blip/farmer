@@ -44,7 +44,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 if (user != null
                         && "ACTIVE".equalsIgnoreCase(user.getStatus())
                         && (!com.smartkrishi.common.RoleHierarchy.STAFF_ROLES.contains(user.getRole()) || (user.isMfaEnrolled() && !user.isForcePasswordChange() && claims.get("stepUpExp") != null))
-                        && (!"FARMER".equals(user.getRole()) || !user.isForcePasswordChange())
+                        && (!"FARMER".equals(user.getRole()) || (!user.isForcePasswordChange() && (!user.isMfaEnrolled() || claims.get("stepUpExp")!=null)))
                         && tokenVersion != null
                         && tokenVersion == user.getTokenVersion()) {
                     var auth = new UsernamePasswordAuthenticationToken(

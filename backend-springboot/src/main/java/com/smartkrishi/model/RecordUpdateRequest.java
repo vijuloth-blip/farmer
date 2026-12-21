@@ -14,6 +14,8 @@ public class RecordUpdateRequest {
     private String reason;
     private String comments;
     @Column(columnDefinition="TEXT") private String proofUrl;
+    private java.time.LocalDate recoveryDate;
+    public java.time.LocalDate getRecoveryDate() { return recoveryDate; }
     private Long preVerifiedBy;
     public Long getPreVerifiedBy() { return preVerifiedBy; }
     public void setPreVerifiedBy(Long preVerifiedBy) { this.preVerifiedBy = preVerifiedBy; }

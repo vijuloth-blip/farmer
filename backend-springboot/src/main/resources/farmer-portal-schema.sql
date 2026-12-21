@@ -80,3 +80,9 @@ CREATE TABLE IF NOT EXISTS farmer_mutations (
  client_id uuid NOT NULL, operation varchar(64) NOT NULL, created_at timestamp NOT NULL DEFAULT current_timestamp,
  PRIMARY KEY(farmer_id,client_id)
 );
+
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS source_problem_id bigint REFERENCES past_problems(id);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS source_audit_request_id bigint REFERENCES record_update_requests(id);
+CREATE UNIQUE INDEX IF NOT EXISTS farmer_problem_credit_once ON transactions(source_problem_id) WHERE source_problem_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS farmer_audit_credit_once ON transactions(source_audit_request_id) WHERE source_audit_request_id IS NOT NULL;
+ALTER TABLE record_update_requests ADD COLUMN IF NOT EXISTS recovery_date date;
